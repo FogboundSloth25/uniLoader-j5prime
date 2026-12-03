@@ -98,11 +98,17 @@ def main():
     with tarfile.open(archive) as tar:
         if tar.getnames() != ['boot.img'] or tar.extractfile('boot.img').read() != result:
             raise ValueError('BOOT-only TAR verification failed')
+    kernel_input = dict(manifest['kernel_input'])
+    if args.primary_entry_stamp:
+        if kernel_input['loader_project_commit'] != manifest['loader_commit']:
+            kernel_input['baseline_kernel_project_commit'] = kernel_input['loader_project_commit']
+        kernel_input['loader_project_commit'] = manifest['loader_commit']
+        kernel_input['boundary'] = 'QEMU actual entry stamp/hold and disabled-probe init control; no Samsung scanout qualification'
     report = {
         'target': 'SM-G570F/on5xelte',
         'purpose': manifest['purpose'] if args.primary_entry_stamp else 'first Linux/Alpine init RAM-only test',
         'loader_commit': manifest['loader_commit'],
-        'kernel_input': manifest['kernel_input'],
+        'kernel_input': kernel_input,
         'boot_image_bytes': len(result),
         'boot_image_sha256': hashlib.sha256(result).hexdigest(),
         'retained_components': ['stock ramdisk', 'stock DTBH'],

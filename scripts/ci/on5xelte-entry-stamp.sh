@@ -178,9 +178,12 @@ assert len(b) + 5 * 1024 * 1024 < 33554432
 for variant in ('disabled', 'enabled'):
     assert json.loads((out / f'qemu/{variant}/result.json').read_text())['result'] == 'PASS'
 kernel = json.loads((base / 'kernel-input/manifest.json').read_text())
+kernel['baseline_kernel_project_commit'] = kernel['loader_project_commit']
+kernel['loader_project_commit'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
 kernel.update(kernel_is_modified=True, kernel_entry_patch_sha256=hashlib.sha256((out / 'kernel-input/entry-stamp.patch').read_bytes()).hexdigest(),
               kernelrelease=(out / 'kernel-input/kernelrelease.txt').read_text().strip(),
               qemu_result='PASS: primary_entry framebuffer bytes, held PC and x0-x3; disabled-probe control reached actual init',
+              boundary='QEMU actual entry stamp/hold and disabled-probe init control; no Samsung scanout qualification',
               image_memory_size=json.loads((out / 'stamp-layout.json').read_text())['Image_memory_size'])
 (out / 'kernel-input/manifest.json').write_text(json.dumps(kernel, indent=2) + '\n')
 m = {'loader_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
