@@ -13,6 +13,7 @@ for blob in blob/Image blob/dtb blob/ramdisk; do
     fi
 done
 make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- virt_diagnostic_defconfig
+make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- silentoldconfig
 make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)"
 cp uniLoader "$out/qemu/uniLoader.bin"
 cp uniLoader.o "$out/qemu/uniLoader.elf"
@@ -41,6 +42,7 @@ printf 'PASS: relocated QEMU diagnostic reached final marker; expected timeout=1
 
 make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- clean
 make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- on5xelte_diagnostic_defconfig
+make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- silentoldconfig
 grep -qx '# CONFIG_EMBED_LINUX is not set' .config
 grep -qx 'CONFIG_SIMPLE_FB=y' .config
 make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)"

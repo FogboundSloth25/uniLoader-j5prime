@@ -516,12 +516,14 @@ menu "Device Specific Addresses"
 
 	config PAYLOAD_ENTRY
 		hex "Payload Entry Address"
+		depends on EMBED_LINUX
 		default 0x50000000 if NOTHING_TETRIS
 		default 0x050000000 if SAMSUNG_J4LTE
 		default 0x50000000 if XIAOMI_BEGONIA
 
 	config RAMDISK_ENTRY
 		hex "Ramdisk Entry Address"
+		depends on EMBED_LINUX
 		default 0x40000000 if NOTHING_TETRIS
 		default 0x48000000 if XIAOMI_BEGONIA
 endmenu
