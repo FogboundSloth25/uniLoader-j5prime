@@ -84,9 +84,12 @@ for fixture in legacy-refusal cache-on; do
     make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- clean
     make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- virt_kernel_smoke_defconfig
     sed -i "s/^CONFIG_PAYLOAD_ENTRY=.*/CONFIG_PAYLOAD_ENTRY=$payload_entry/" .config
+    sed -i '/^# CONFIG_ARM64_HANDOFF_TEST_DCACHE is not set$/d' .config
     printf '\nCONFIG_ARM64_HANDOFF_TEST_DCACHE=y\n' >> .config
     if [[ "$fixture" == legacy-refusal ]]; then
         printf 'CONFIG_ARM64_HANDOFF_TEST_REFUSAL=y\n' >> .config
+    else
+        printf '# CONFIG_ARM64_HANDOFF_TEST_REFUSAL is not set\n' >> .config
     fi
     make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- silentoldconfig
     make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)"
