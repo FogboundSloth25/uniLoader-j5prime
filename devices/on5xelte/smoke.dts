@@ -1,0 +1,79 @@
+/dts-v1/;
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Generic boot-only DT; physical addresses are derived from this board's stock
+ * DT and the accepted firmware-framebuffer diagnostic. No J4 peripherals. */
+/memreserve/ 0x7e700000 0x100000;
+
+/ {
+    model = "Samsung Galaxy J5 Prime SM-G570F - RAM-only kernel test";
+    compatible = "samsung,on5xelte", "samsung,exynos7570";
+    #address-cells = <2>;
+    #size-cells = <1>;
+    interrupt-parent = <&gic>;
+
+    /* Conservative live recovery/bootloader-fixed lower-bank limit. */
+    memory@40000000 { device_type = "memory"; reg = <0 0x40000000 0x3e400000>; };
+    memory@80000000 { device_type = "memory"; reg = <0 0x80000000 0x40000000>; };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <1>;
+        ranges;
+        tima@52800000 { reg = <0 0x52800000 0x200000>; no-map; };
+        framebuffer@67000000 { reg = <0 0x67000000 0x708000>; no-map; };
+        camera@710ef000 { reg = <0 0x710ef000 0x1000>; no-map; };
+        video-nfw@710f0000 { reg = <0 0x710f0000 0x110000>; no-map; };
+        video-scaler@71200000 { reg = <0 0x71200000 0x1000000>; no-map; };
+        video-stream@72200000 { reg = <0 0x72200000 0x1200000>; no-map; };
+        modem@73400000 { reg = <0 0x73400000 0x5c00000>; no-map; };
+        wifibt@79000000 { reg = <0 0x79000000 0x400000>; no-map; };
+        crypto@79400000 { reg = <0 0x79400000 0x800000>; no-map; };
+        video-frame@79c00000 { reg = <0 0x79c00000 0x3800000>; no-map; };
+        gnss@7e100000 { reg = <0 0x7e100000 0x200000>; no-map; };
+    };
+
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cpu@0 { device_type = "cpu"; compatible = "arm,cortex-a53"; reg = <0>; enable-method = "psci"; };
+        cpu@1 { device_type = "cpu"; compatible = "arm,cortex-a53"; reg = <1>; enable-method = "psci"; };
+        cpu@2 { device_type = "cpu"; compatible = "arm,cortex-a53"; reg = <2>; enable-method = "psci"; };
+        cpu@3 { device_type = "cpu"; compatible = "arm,cortex-a53"; reg = <3>; enable-method = "psci"; };
+    };
+    psci {
+        compatible = "arm,psci";
+        method = "smc";
+        cpu_suspend = <0xc4000001>;
+        cpu_off = <0x84000002>;
+        cpu_on = <0xc4000003>;
+    };
+    gic: interrupt-controller@104e1000 {
+        compatible = "arm,cortex-a15-gic";
+        #interrupt-cells = <3>;
+        #address-cells = <0>;
+        interrupt-controller;
+        reg = <0 0x104e1000 0x1000>, <0 0x104e2000 0x1000>,
+              <0 0x104e4000 0x2000>, <0 0x104e6000 0x2000>;
+        interrupts = <1 9 0xf04>;
+    };
+    timer {
+        compatible = "arm,armv8-timer";
+        interrupts = <1 13 0xf08>, <1 14 0xf08>, <1 11 0xf08>, <1 10 0xf08>;
+        /* Stock DT and the inspected sibling mainline boot primitive agree. */
+        clock-frequency = <26000000>;
+    };
+    chosen {
+        #address-cells = <2>;
+        #size-cells = <1>;
+        bootargs = "console=tty0 rdinit=/init maxcpus=1 loglevel=8 ignore_loglevel keep_bootcon clk_ignore_unused pd_ignore_unused panic=0";
+        framebuffer@67000000 {
+            compatible = "simple-framebuffer";
+            reg = <0 0x67000000 0x384000>;
+            width = <720>;
+            height = <1280>;
+            stride = <2880>;
+            format = "a8r8g8b8";
+            status = "okay";
+        };
+    };
+};

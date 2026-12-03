@@ -26,9 +26,18 @@ report the selected Alpine release/kernel identity and hold without panic.
 Both commands, raw logs, configuration, compiler version and payload hashes are
 retained. No Samsung bootloader, phone DT, framebuffer, PHY or USB is emulated.
 
-This artifact is **not flashable**. Phone DT construction, verified non-overlap
-of the loader/kernel/initramfs/firmware reservations, ARM64 handoff state, a
-loader-mediated QEMU test and private Android BOOT packaging remain required.
+This kernel/initramfs artifact is **not flashable**. The separate kernel-loader
+workflow consumes a successful, checksummed kernel run, exercises relocation,
+initrd DT patching and kernel entry through uniLoader on QEMU, then compiles the
+phone loader with `devices/on5xelte/smoke.dts`. That DT contains only generic boot
+primitives and the accepted firmware framebuffer, with the observed conservative
+RAM limit and all stock declared carveouts retained. Native peripheral/provider
+nodes are absent. Embedded bytes, runtime footprint and payload bounds are checked.
+The phone handoff refuses MMU/data-cache-on entry or a changed framebuffer
+address/format; architectural state is printed rather than silently changed.
+The physical display hypothesis remains untested for the Linux consumer.
+Private packaging with `scripts/package-on5xelte-kernel-smoke.py` remains required;
+neither raw-loader artifact is a Samsung BOOT image.
 Do not reuse the J4 board DTS or enable its eMMC root, panel, PMIC or modem.
 The smoke configuration omits block storage, networking, frequency scaling,
 suspend and watchdog. SSH started from init is the subsequent network stage;

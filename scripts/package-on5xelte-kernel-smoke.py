@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Privately assemble the QEMU-gated kernel loader into a BOOT-only image."""
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import struct
+import tarfile
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--reference', type=Path, required=True)
+    parser.add_argument('--reference-sha256', required=True)
+    parser.add_argument('--artifact-dir', type=Path, required=True)
+    parser.add_argument('--output-dir', type=Path, required=True)
+    args = parser.parse_args()
+    artifact = args.artifact_dir.resolve()
+    verified = set()
+    for line in (artifact / 'SHA256SUMS').read_text().splitlines():
+        checksum, name = line.split(None, 1)
+        name = name.lstrip('* ')
+        path = (artifact / name).resolve()
+        if not path.is_relative_to(artifact) or not path.is_file():
+            raise ValueError('Unsafe/missing artifact path')
+        if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
+            raise ValueError('Artifact checksum mismatch: ' + name)
+        verified.add(name)
+    if not {'manifest.json', 'uniLoader.bin', 'on5xelte-smoke.dtb'}.issubset(verified):
+        raise ValueError('Missing required verified artifact files')
+    manifest = json.loads((artifact / 'manifest.json').read_text())
+    if manifest['target'] != 'SM-G570F/on5xelte' or manifest['qemu_handoff'] != 'PASS':
+        raise ValueError('Wrong target or missing loader-mediated QEMU gate')
+    if manifest['kernel_input']['kernel_commit'] != 'd3ea45613b621fe94bf77735ad3ccfeec168954c':
+        raise ValueError('Unreviewed kernel revision')
+    if manifest['network_or_SSH'] or manifest['kernel_input']['block_storage_support']:
+        raise ValueError('Unexpected experiment scope')
+    loader = (artifact / 'uniLoader.bin').read_bytes()
+    if hashlib.sha256(loader).hexdigest() != manifest['raw_loader_sha256']:
+        raise ValueError('Loader identity mismatch')
+    if loader[56:60] != b'ARM\x64' or struct.unpack_from('<Q', loader, 8)[0] != 0x80000:
+        raise ValueError('Wrong Samsung-facing ARM64 Image contract')
+    if b'Booting kernel' not in loader or b'samsung-on5xelte' not in loader:
+        raise ValueError('Missing kernel handoff/target markers')
+    for name, data in manifest['embedded_payloads'].items():
+        start, size = data['offset'], data['bytes']
+        if start < 0 or start + size > len(loader):
+            raise ValueError('Invalid embedded payload bounds: ' + name)
+        if hashlib.sha256(loader[start:start + size]).hexdigest() != data['sha256']:
+            raise ValueError('Embedded payload mismatch: ' + name)
+
+    spec = importlib.util.spec_from_file_location('legacy', Path(__file__).with_name('package-on5xelte-diagnostic.py'))
+    legacy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(legacy)
+    source = args.reference.read_bytes()
+    if hashlib.sha256(source).hexdigest() != args.reference_sha256:
+        raise ValueError('Private reference SHA-256 mismatch')
+    header, original = legacy.unpack(source)
+    parts = [loader, *original[1:]]
+    header = bytearray(header)
+    struct.pack_into('<I', header, 8, len(loader))
+    header[576:608] = legacy.digest(parts) + b'\0' * 12
+    result = bytes(header)
+    for part in parts:
+        result += part + b'\0' * (-len(part) % 2048)
+    result += b'SEANDROIDENFORCE'
+    if len(result) >= 33554432 - 4096:
+        raise ValueError('BOOT partition margin exhausted')
+    _, unpacked = legacy.unpack(result)
+    if unpacked != parts:
+        raise ValueError('Repack verification failed')
+    out = args.output_dir
+    out.mkdir(parents=True, exist_ok=False)
+    image = out / 'boot.img'
+    image.write_bytes(result)
+    archive = out / 'on5xelte-kernel-smoke.tar'
+    with tarfile.open(archive, 'w', format=tarfile.USTAR_FORMAT) as tar:
+        tar.add(image, arcname='boot.img')
+    with tarfile.open(archive) as tar:
+        if tar.getnames() != ['boot.img'] or tar.extractfile('boot.img').read() != result:
+            raise ValueError('BOOT-only TAR verification failed')
+    report = {
+        'target': 'SM-G570F/on5xelte', 'purpose': 'first Linux/Alpine init RAM-only test',
+        'loader_commit': manifest['loader_commit'],
+        'kernel_input': manifest['kernel_input'],
+        'boot_image_bytes': len(result),
+        'boot_image_sha256': hashlib.sha256(result).hexdigest(),
+        'retained_components': ['stock ramdisk', 'stock DTBH'],
+        'stock_signature_retained': False,
+        'qemu_loader_kernel_init': 'PASS', 'phone_kernel_boot_tested': False,
+        'network_or_SSH': False, 'block_storage_support': False,
+        'physical_marker': manifest['physical_marker'], 'write_scope': ['BOOT'],
+        'private_packaging': True,
+    }
+    (out / 'package-manifest.json').write_text(json.dumps(report, indent=2) + '\n')
+    (out / 'READ-ME.txt').write_text(
+        'BOOT-only first kernel/Alpine init test for SM-G570F. Phone kernel boot UNTESTED.\n'
+        'QEMU loader -> kernel -> Alpine init passed. This does not emulate Samsung hardware.\n'
+        'Expected physical marker: ON5XELTE ALPINE INIT REACHED.\n'
+        'No network, SSH or block storage in this first experiment. No persistent mounts.\n'
+        'Notify operator before Download Mode. Verify target/PIT again; write BOOT only.\n'
+        'Observe at most one minute, record screen, then return to TWRP.\n'
+        'Known-good diagnostic and original stock BOOT remain recovery references.\n')
+    (out / 'SHA256SUMS').write_text(''.join(
+        hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n'
+        for p in sorted(out.iterdir()) if p.is_file() and p.name != 'SHA256SUMS'))
+    print('Verified embedded payloads, legacy image ID, unchanged stock components, partition margin and BOOT-only TAR.')
+
+
+if __name__ == '__main__':
+    main()

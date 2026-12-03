@@ -1,0 +1,45 @@
+name: J5 Prime kernel loader - handoff gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_run_id:
+        description: Successful first-kernel workflow run; empty uses the pinned initial run
+        required: false
+        type: string
+        default: "47129331802"
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-kernel-loader.yml"
+      - "scripts/ci/on5xelte-kernel-loader.sh"
+      - "configs/*kernel_smoke_defconfig"
+      - "devices/on5xelte/smoke.dts"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KERNEL_RUN_ID: ${{ inputs.kernel_run_id || '47129331802' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install loader compiler and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu device-tree-compiler qemu-system-arm
+      - name: Verify kernel inputs, test loader handoff, build phone candidate
+        run: bash scripts/ci/on5xelte-kernel-loader.sh
+      - name: Preserve handoff evidence and raw phone loader
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: on5xelte-kernel-loader-${{ github.sha }}
+          path: dist/on5xelte-kernel-loader/
+          if-no-files-found: error
+          retention-days: 14
