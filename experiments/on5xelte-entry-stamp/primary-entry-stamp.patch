@@ -1,0 +1,106 @@
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
+@@ -83,6 +83,9 @@
+ 	 *  x21        primary_entry() .. start_kernel()        FDT pointer passed at boot in x0
+ 	 */
+ SYM_CODE_START(primary_entry)
++#ifdef CONFIG_ON5XELTE_ENTRY_STAMP
++	b	on5xelte_entry_stamp
++#endif
+ 	bl	record_mmu_state
+ 	bl	preserve_boot_args
+ 
+@@ -129,6 +132,79 @@
+ 	bl	__cpu_setup			// initialise processor
+ 	b	__primary_switch
+ SYM_CODE_END(primary_entry)
++
++#ifdef CONFIG_ON5XELTE_ENTRY_STAMP
++/* Diagnostic only: known firmware framebuffer, MMU/data cache off.
++ * No stack, C calls, DT parsing or clock/controller writes. Preserve x0-x3
++ * and x19-x21. The probe intentionally never returns to normal boot.
++ */
++	.macro stamp_rect address, width, height, low, high
++	movz	x9, #(\address & 0xffff)
++	movk	x9, #((\address >> 16) & 0xffff), lsl #16
++	movz	w12, #\low
++	movk	w12, #\high, lsl #16
++	mov	x10, #\height
++1:	mov	x11, #\width
++	mov	x13, x9
++2:	str	w12, [x13], #4
++	subs	x11, x11, #1
++	b.ne	2b
++	add	x9, x9, #2880
++	subs	x10, x10, #1
++	b.ne	1b
++	.endm
++
++SYM_CODE_START(on5xelte_entry_stamp)
++	stamp_rect 0x672a30a0, 640, 128, 0xff, 0xffff
++	stamp_rect 0x672ae4e0, 608, 96, 0x0, 0xff00
++	adr	x14, .Lon5xelte_stamp_font
++	mov	x4, #13
++	movz	x5, #0x9a60
++	movk	x5, #0x672b, lsl #16
++3:	mov	x6, #8
++	mov	x7, x5
++4:	ldrb	w15, [x14], #1
++	mov	x16, #8
++5:	mov	x13, x7
++	mov	w17, #0x80
++6:	movz	w12, #0xff00, lsl #16
++	tst	w15, w17
++	b.eq	7f
++	movn	w12, #0
++7:	stp	w12, w12, [x13], #8
++	stp	w12, w12, [x13], #8
++	lsr	w17, w17, #1
++	cbnz	w17, 6b
++	add	x7, x7, #2880
++	subs	x16, x16, #1
++	b.ne	5b
++	subs	x6, x6, #1
++	b.ne	4b
++	add	x5, x5, #128
++	subs	x4, x4, #1
++	b.ne	3b
++	dsb	sy
++	.global on5xelte_entry_stamp_hold
++on5xelte_entry_stamp_hold:
++	wfe
++	b	on5xelte_entry_stamp_hold
++	.balign 4
++.Lon5xelte_stamp_font:
++	.byte 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x7c, 0x00
++	.byte 0x7c, 0x10, 0x10, 0x10, 0x10, 0x10, 0x7c, 0x00
++	.byte 0x44, 0x64, 0x54, 0x4c, 0x44, 0x44, 0x44, 0x00
++	.byte 0x44, 0x44, 0x44, 0x44, 0x44, 0x44, 0x38, 0x00
++	.byte 0x44, 0x44, 0x28, 0x10, 0x28, 0x44, 0x44, 0x00
++	.byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
++	.byte 0x7c, 0x40, 0x40, 0x78, 0x40, 0x40, 0x7c, 0x00
++	.byte 0x44, 0x64, 0x54, 0x4c, 0x44, 0x44, 0x44, 0x00
++	.byte 0x7c, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x00
++	.byte 0x7c, 0x40, 0x40, 0x78, 0x40, 0x40, 0x7c, 0x00
++	.byte 0x78, 0x44, 0x44, 0x78, 0x50, 0x48, 0x44, 0x00
++	.byte 0x7c, 0x40, 0x40, 0x78, 0x40, 0x40, 0x7c, 0x00
++	.byte 0x78, 0x44, 0x44, 0x44, 0x44, 0x44, 0x78, 0x00
++SYM_CODE_END(on5xelte_entry_stamp)
++#endif
+ 
+ 	__INIT
+ SYM_CODE_START_LOCAL(record_mmu_state)
+--- a/arch/arm64/Kconfig
++++ b/arch/arm64/Kconfig
+@@ -2676,3 +2676,11 @@
+ source "arch/arm64/kvm/Kconfig"
+ 
+ source "kernel/livepatch/Kconfig"
++
++config ON5XELTE_ENTRY_STAMP
++	bool "Diagnostic ON5XELTE primary entry stamp and hold"
++	depends on EXPERT
++	help
++	  Diagnostic experiment only. Before normal ARM64 setup, draw into the
++	  verified ON5XELTE firmware framebuffer and intentionally hold forever.
++	  No kernel initialization or userspace is expected in this variant.

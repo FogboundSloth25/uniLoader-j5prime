@@ -16,6 +16,8 @@ def main():
     parser.add_argument('--reference-sha256', required=True)
     parser.add_argument('--artifact-dir', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--primary-entry-stamp', action='store_true',
+                        help='Explicitly package the diagnostic kernel that intentionally holds at entry')
     args = parser.parse_args()
     artifact = args.artifact_dir.resolve()
     verified = set()
@@ -37,10 +39,19 @@ def main():
             or manifest['kernel_input']['kernel_tag'] != 'v7.4-rc5'
             or manifest['kernel_input']['kernel_commit'] != 'fe6ff8d5d675c01793b9f051d16055dd4aa75244'):
         raise ValueError('Unreviewed kernel revision')
-    if not manifest.get('qemu_cache_fixture', '').startswith('PASS:'):
-        raise ValueError('Missing cache-on handoff regression gate')
-    if not manifest.get('qemu_entry_trace', '').startswith('PASS:'):
-        raise ValueError('Missing deliberate first-Image exception observer gate')
+    if args.primary_entry_stamp:
+        patch = Path(__file__).resolve().parents[1] / 'experiments/on5xelte-entry-stamp/primary-entry-stamp.patch'
+        if (manifest.get('purpose') != 'linux-primary-entry-stamp-hold-v1'
+                or manifest.get('qemu_primary_entry_stamp') != 'PASS'
+                or manifest.get('qemu_probe_disabled_init') != 'PASS'
+                or manifest['kernel_input'].get('kernel_is_modified') is not True
+                or manifest['kernel_input'].get('kernel_entry_patch_sha256') != hashlib.sha256(patch.read_bytes()).hexdigest()):
+            raise ValueError('Unqualified primary-entry stamp experiment')
+    else:
+        if not manifest.get('qemu_cache_fixture', '').startswith('PASS:'):
+            raise ValueError('Missing cache-on handoff regression gate')
+        if not manifest.get('qemu_entry_trace', '').startswith('PASS:'):
+            raise ValueError('Missing deliberate first-Image exception observer gate')
     if manifest['network_or_SSH'] or manifest['kernel_input']['block_storage_support']:
         raise ValueError('Unexpected experiment scope')
     loader = (artifact / 'uniLoader.bin').read_bytes()
@@ -88,29 +99,43 @@ def main():
         if tar.getnames() != ['boot.img'] or tar.extractfile('boot.img').read() != result:
             raise ValueError('BOOT-only TAR verification failed')
     report = {
-        'target': 'SM-G570F/on5xelte', 'purpose': 'first Linux/Alpine init RAM-only test',
+        'target': 'SM-G570F/on5xelte',
+        'purpose': manifest['purpose'] if args.primary_entry_stamp else 'first Linux/Alpine init RAM-only test',
         'loader_commit': manifest['loader_commit'],
         'kernel_input': manifest['kernel_input'],
         'boot_image_bytes': len(result),
         'boot_image_sha256': hashlib.sha256(result).hexdigest(),
         'retained_components': ['stock ramdisk', 'stock DTBH'],
         'stock_signature_retained': False,
-        'qemu_loader_kernel_init': 'PASS', 'phone_kernel_boot_tested': False,
+        'qemu_loader_kernel_init': 'NOT EXPECTED: intentional primary_entry hold' if args.primary_entry_stamp else 'PASS',
+        'qemu_primary_entry_stamp': manifest.get('qemu_primary_entry_stamp', 'not this experiment'),
+        'qemu_probe_disabled_init': manifest.get('qemu_probe_disabled_init', 'not this experiment'),
+        'phone_kernel_boot_tested': False,
         'network_or_SSH': False, 'block_storage_support': False,
         'physical_marker': manifest['physical_marker'], 'write_scope': ['BOOT'],
-        'entry_trace': manifest['qemu_entry_trace'],
-        'entry_trace_boundary': manifest['entry_trace_boundary'],
+        'entry_trace': manifest.get('qemu_entry_trace', 'Unchanged baseline loader; diagnostic kernel entry stamp'),
+        'entry_trace_boundary': manifest.get('entry_trace_boundary', manifest.get('boundary')),
         'private_packaging': True,
     }
     (out / 'package-manifest.json').write_text(json.dumps(report, indent=2) + '\n')
-    (out / 'READ-ME.txt').write_text(
-        'BOOT-only first kernel/Alpine init test for SM-G570F. Phone kernel boot UNTESTED.\n'
-        'QEMU loader -> kernel -> Alpine init passed. This does not emulate Samsung hardware.\n'
-        'Expected physical marker: ON5XELTE ALPINE INIT REACHED.\n'
-        'No network, SSH or block storage in this first experiment. No persistent mounts.\n'
-        'Notify operator before Download Mode. Verify target/PIT again; write BOOT only.\n'
-        'Observe at most one minute, record screen, then return to TWRP.\n'
-        'Known-good diagnostic and original stock BOOT remain recovery references.\n')
+    if args.primary_entry_stamp:
+        (out / 'READ-ME.txt').write_text(
+            'DIAGNOSTIC BOOT: Linux7.4-rc5 actual primary_entry stamp then INTENTIONAL HOLD.\n'
+            'Expected: LINUX ENTERED inside a magenta frame. No Alpine boot is expected.\n'
+            'QEMU checked full framebuffer RAM bytes, held CPU PC and x0-x3. Probe-disabled control reached Alpine init.\n'
+            'QEMU does not emulate Samsung scanout; physical entry/visibility remain untested.\n'
+            'Original Alpine initramfs and phone DT unchanged. No storage/network/SSH added.\n'
+            'Notify operator to enter Download Mode; fresh target/PIT preflight; write BOOT only.\n'
+            'Observe for at most one minute, photograph screen then return to TWRP.\n')
+    else:
+        (out / 'READ-ME.txt').write_text(
+            'BOOT-only first kernel/Alpine init test for SM-G570F. Phone kernel boot UNTESTED.\n'
+            'QEMU loader -> kernel -> Alpine init passed. This does not emulate Samsung hardware.\n'
+            'Expected physical marker: ON5XELTE ALPINE INIT REACHED.\n'
+            'No network, SSH or block storage in this first experiment. No persistent mounts.\n'
+            'Notify operator before Download Mode. Verify target/PIT again; write BOOT only.\n'
+            'Observe at most one minute, record screen, then return to TWRP.\n'
+            'Known-good diagnostic and original stock BOOT remain recovery references.\n')
     (out / 'SHA256SUMS').write_text(''.join(
         hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n'
         for p in sorted(out.iterdir()) if p.is_file() and p.name != 'SHA256SUMS'))

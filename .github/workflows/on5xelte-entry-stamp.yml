@@ -1,0 +1,37 @@
+name: J5 Prime actual Linux entry stamp
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-entry-stamp.yml"
+      - "scripts/ci/on5xelte-entry-stamp*"
+      - "experiments/on5xelte-entry-stamp/**"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  entry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install compiler and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-system-arm
+      - name: Compile scoped entry probe and verify actual memory and PC
+        run: bash scripts/ci/on5xelte-entry-stamp.sh
+      - name: Preserve modified kernel, phone loader and observation evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: on5xelte-entry-stamp-${{ github.sha }}
+          path: dist/on5xelte-entry-stamp/
+          if-no-files-found: error
+          retention-days: 14
