@@ -23,7 +23,7 @@ cat > "$out/qemu/command.sh" <<'CMD'
 #!/usr/bin/env bash
 cd "$(dirname "$0")"
 timeout --signal=TERM 5s qemu-system-aarch64 -machine virt,gic-version=2 \
-    -cpu cortex-a53 -m 256M -display none -monitor none -serial stdio \
+    -cpu cortex-a53 -m 256M -display none -monitor none -serial stdio -nic none \
     -no-reboot -kernel uniLoader.bin
 CMD
 set +e
