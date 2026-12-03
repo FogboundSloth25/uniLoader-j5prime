@@ -1,0 +1,44 @@
+name: J5 Prime Linux MMU-on checkpoint
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-mmu-on-stamp.yml"
+      - "scripts/ci/on5xelte-mmu-on-stamp*"
+      - "experiments/on5xelte-mmu-on-stamp/**"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  entry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install compiler and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-system-arm
+      - name: Compile MMU-on probe and test actual validloader, PTEs and production-like fixtures
+        run: bash scripts/ci/on5xelte-mmu-on-stamp.sh
+      - name: Preserve modified kernel, phone loader and observation evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: on5xelte-mmu-on-stamp-${{ github.sha }}
+          path: dist/on5xelte-mmu-on-stamp/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve compact verified phone inputs and gate evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: on5xelte-mmu-on-phone-${{ github.sha }}
+          path: dist/on5xelte-mmu-on-phone/
+          if-no-files-found: error
+          retention-days: 14

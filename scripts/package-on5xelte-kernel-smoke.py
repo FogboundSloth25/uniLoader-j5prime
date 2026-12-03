@@ -21,8 +21,10 @@ def main():
                         help='Explicitly package the diagnostic kernel that intentionally holds at entry')
     stamps.add_argument('--pre-mmu-stamp', action='store_true',
                         help='Explicitly package the diagnostic that holds after CPU setup, before MMU enable')
+    stamps.add_argument('--mmu-on-stamp', action='store_true',
+                        help='Explicitly package the MMU-enabled mapped-framebuffer checkpoint')
     args = parser.parse_args()
-    diagnostic_stamp = args.primary_entry_stamp or args.pre_mmu_stamp
+    diagnostic_stamp = args.primary_entry_stamp or args.pre_mmu_stamp or args.mmu_on_stamp
     artifact = args.artifact_dir.resolve()
     verified = set()
     for line in (artifact / 'SHA256SUMS').read_text().splitlines():
@@ -59,6 +61,15 @@ def main():
                 or manifest['kernel_input'].get('kernel_is_modified') is not True
                 or manifest['kernel_input'].get('kernel_entry_patch_sha256') != hashlib.sha256(patch.read_bytes()).hexdigest()):
             raise ValueError('Unqualified pre-MMU stamp experiment')
+    elif args.mmu_on_stamp:
+        patch = Path(__file__).resolve().parents[1] / 'experiments/on5xelte-mmu-on-stamp/mmu-on-stamp.patch'
+        if (manifest.get('purpose') != 'linux-mmu-on-stamp-hold-v1'
+                or any(manifest.get(k) != 'PASS' for k in (
+                    'qemu_mmu_on_stamp', 'qemu_phone_like_stamp',
+                    'qemu_phone_like_init', 'qemu_probe_disabled_init'))
+                or manifest['kernel_input'].get('kernel_is_modified') is not True
+                or manifest['kernel_input'].get('kernel_entry_patch_sha256') != hashlib.sha256(patch.read_bytes()).hexdigest()):
+            raise ValueError('Unqualified MMU-on stamp experiment')
     else:
         if not manifest.get('qemu_cache_fixture', '').startswith('PASS:'):
             raise ValueError('Missing cache-on handoff regression gate')
@@ -115,7 +126,7 @@ def main():
         if kernel_input['loader_project_commit'] != manifest['loader_commit']:
             kernel_input['baseline_kernel_project_commit'] = kernel_input['loader_project_commit']
         kernel_input['loader_project_commit'] = manifest['loader_commit']
-        kernel_input['boundary'] = (manifest['boundary'] if args.pre_mmu_stamp else
+        kernel_input['boundary'] = (manifest['boundary'] if (args.pre_mmu_stamp or args.mmu_on_stamp) else
                                     'QEMU actual entry stamp/hold and disabled-probe init control; no Samsung scanout qualification')
     report = {
         'target': 'SM-G570F/on5xelte',
@@ -126,15 +137,17 @@ def main():
         'boot_image_sha256': hashlib.sha256(result).hexdigest(),
         'retained_components': ['stock ramdisk', 'stock DTBH'],
         'stock_signature_retained': False,
-        'qemu_loader_kernel_init': (('NOT EXPECTED: intentional pre-MMU hold' if args.pre_mmu_stamp else
-                                    'NOT EXPECTED: intentional primary_entry hold') if diagnostic_stamp else 'PASS'),
+        'qemu_loader_kernel_init': ('NOT EXPECTED: intentional diagnostic hold' if diagnostic_stamp else 'PASS'),
         'qemu_primary_entry_stamp': manifest.get('qemu_primary_entry_stamp', 'not this experiment'),
         'qemu_pre_mmu_stamp': manifest.get('qemu_pre_mmu_stamp', 'not this experiment'),
+        'qemu_mmu_on_stamp': manifest.get('qemu_mmu_on_stamp', 'not this experiment'),
+        'qemu_phone_like_stamp': manifest.get('qemu_phone_like_stamp', 'not this experiment'),
+        'qemu_phone_like_init': manifest.get('qemu_phone_like_init', 'not this experiment'),
         'qemu_probe_disabled_init': manifest.get('qemu_probe_disabled_init', 'not this experiment'),
         'phone_kernel_boot_tested': False,
         'network_or_SSH': False, 'block_storage_support': False,
         'physical_marker': manifest['physical_marker'], 'write_scope': ['BOOT'],
-        'entry_trace': manifest.get('qemu_entry_trace', 'Unchanged baseline loader; diagnostic kernel entry stamp'),
+        'entry_trace': manifest.get('qemu_entry_trace', 'Unchanged baseline loader; diagnostic kernel checkpoint'),
         'entry_trace_boundary': manifest.get('entry_trace_boundary', manifest.get('boundary')),
         'private_packaging': True,
     }
@@ -158,6 +171,17 @@ def main():
             'QEMU does not emulate Samsung scanout; physical later-boundary visibility remains untested.\n'
             'validloader banner/tagline included; original Alpine initramfs and phone DT unchanged.\n'
             'No storage/network/SSH added. Fresh Download Mode and PIT preflight; write BOOT only.\n'
+            'Observe at most one minute, photograph marker/last lines, then return to TWRP.\n')
+    elif args.mmu_on_stamp:
+        (out / 'READ-ME.txt').write_text(
+            'DIAGNOSTIC BOOT: Linux7.4-rc5 after __enable_mmu, then INTENTIONAL HOLD.\n'
+            'Expected: MMU ENABLED inside a green frame. Later kernel/Alpine boot not reached.\n'
+            'Drawing pages have a narrow privileged RW/XN Normal-NC identity map.\n'
+            'QEMU ran actual validloader with the enabled phone Image/initramfs, verified MMU/PTEs/pixels/PC.\n'
+            'Both cache-on and production-like header/address/cache-off controls reached real Alpine init.\n'
+            'Generic virt/PL011 is used; Samsung board, firmware and scanout are not emulated.\n'
+            'validloader branding and original Alpine/phone DT retained. No storage/network/SSH added.\n'
+            'Notify operator before Download Mode; fresh target/PIT preflight; write BOOT only.\n'
             'Observe at most one minute, photograph marker/last lines, then return to TWRP.\n')
     else:
         (out / 'READ-ME.txt').write_text(
