@@ -19,7 +19,7 @@ marker is `ON5XELTE ALPINE INIT REACHED`; loader text alone does not satisfy it.
 The first phone trial remains bounded to one minute, then recovery re-entry.
 
 The current workflow is the **separable QEMU gate only**. It compiles a pinned
-mainline-based Exynos7570 kernel tree and boots the actual Alpine initramfs on
+official mainline `v7.4-rc5` kernel tree and boots the actual Alpine initramfs on
 QEMU virt/Cortex-A53 with PL011. A missing-init negative control must panic and
 must not emit the acceptance marker. The candidate must reach its init marker,
 report the selected Alpine release/kernel identity and hold without panic.
@@ -67,7 +67,8 @@ Access failures remain gaps, not negative support verdicts.
 | Maintainer mirror | `krzk/linux@6628e7d4c6b25c8d18f1345e3a20d21829aae7e4` | Inspected DTS/clock directories provide no 7570 target. Mirror is not the official maintainer tree. Current linux-next access failed; old mirror next snapshot rejected as current evidence. |
 | Lore / Patchwork | Lore exact `exynos7570`, `on5xelte`, `j4lte`, model-name queries; Patchwork project 81 scoped queries | The 7570 hits concern U-Boot DW-MMC testing on Exynos850 E850-96, not a Linux 7570 board port. No applicable board-enable result in those exact queries. |
 | External same-SoC work | `manoedinata/debian_rootfs_j4lte@c764cbc1427564cdef191af139ab49bdf2c5474c`; `.gitmodules`, mainline tools and TODO | Supplies source/config/packing leads. Author reports unexplained corruption during large mainline package installs; this is not storage qualification. |
-| Selected kernel candidate | `manoedinata/linux@d3ea45613b621fe94bf77735ad3ccfeec168954c` | Mainline-based 7.2.11 tree; actual Exynos7570 DTS and ARM64 boot/Kconfig sources inspected. J4 peripherals are not inherited by the first phone experiment. |
+| Previous kernel candidate | `manoedinata/linux@d3ea45613b621fe94bf77735ad3ccfeec168954c` | Mainline-based 7.2.11 tree used for the initial QEMU gate and isolated handoff-repair gate. Its Exynos7570 peripheral additions are not enabled by the generic smoke configuration. |
+| Selected kernel candidate | `torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244`, annotated tag `v7.4-rc5` object `c8cbaa094f4f7cc4e4d5a1e3ea7be5dfb362dcbb` | Official upstream release candidate, 2026-11-29. CI checks the tag object, peeled commit, requested/resolved configuration and actual kernelrelease. The minimal generic boot configuration, phone DT and Alpine input stay fixed. No claim of upstream Exynos7570 peripheral support. |
 | Older sibling kernel | `manoedinata/linux@6199cc3646932d51f8a386f3c5c2bff270828468` | 6.12.112-based source corroborates generic boot definitions; not the current build input. Complete patch inventory was not established from a truncated compare API. |
 | Kernel/tooling docs | Selected tree `Documentation/arch/arm64/booting.rst`, Kconfig, boot Makefile; simple-framebuffer source/binding | ARM64 entry, placement and framebuffer contracts inspected. Each requested Kconfig symbol must exist and resolve before compilation. |
 | AOSP / Android image format | Existing private stock header validation and previously inspected device image tools at `asarr22/android_device_samsung_on5xelte@6546618ffec76a1c6e204cf7c97c556292d89798` | Legacy Samsung image/DTBH contract already validated by actual diagnostic boot/readback. Kernel-stage packaging is not yet performed. |

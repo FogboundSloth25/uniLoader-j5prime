@@ -6,13 +6,16 @@ project="$PWD"
 out="$project/dist/on5xelte-kernel-smoke"
 build="$project/artifacts/on5xelte-kernel-smoke"
 mkdir -p "$out/qemu" "$build"
-kernel_revision=d3ea45613b621fe94bf77735ad3ccfeec168954c
+kernel_revision=fe6ff8d5d675c01793b9f051d16055dd4aa75244
+kernel_tag=v7.4-rc5
+kernel_tag_object=c8cbaa094f4f7cc4e4d5a1e3ea7be5dfb362dcbb
 alpine_file=alpine-minirootfs-3.24.4-aarch64.tar.gz
 alpine_sha256=4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de
 
 git init "$build/linux"
-git -C "$build/linux" remote add origin https://github.com/manoedinata/linux.git
-git -C "$build/linux" fetch --depth=1 origin "$kernel_revision"
+git -C "$build/linux" remote add origin https://github.com/torvalds/linux.git
+git -C "$build/linux" fetch --depth=1 origin "refs/tags/$kernel_tag"
+[[ "$(git -C "$build/linux" rev-parse FETCH_HEAD)" == "$kernel_tag_object" ]]
 git -C "$build/linux" checkout --detach FETCH_HEAD
 [[ "$(git -C "$build/linux" rev-parse HEAD)" == "$kernel_revision" ]]
 cp kernel/on5xelte/smoke.config "$out/requested.config"
@@ -52,6 +55,7 @@ make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" 
 cp "$build/linux/arch/arm64/boot/Image" "$out/Image"
 cp "$build/linux/System.map" "$out/System.map"
 make -s -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- kernelrelease > "$out/kernelrelease.txt"
+grep -qE '^7[.]4[.]0-rc5-on5xelte-smoke[+]*$' "$out/kernelrelease.txt"
 { aarch64-linux-gnu-gcc --version; aarch64-linux-gnu-ld --version; } > "$out/toolchain.txt"
 
 curl --fail --location --retry 3 \
@@ -116,7 +120,9 @@ assert entry + max(len(image), image_size) <= 0x52800000
 assert len(image) + (out / 'initramfs.cpio.gz').stat().st_size < 24 * 1024 * 1024
 manifest = {
     'loader_project_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
-    'kernel_repository': 'manoedinata/linux', 'kernel_commit': sys.argv[2],
+    'kernel_repository': 'torvalds/linux', 'kernel_commit': sys.argv[2],
+    'kernel_tag': 'v7.4-rc5',
+    'kernel_tag_object': 'c8cbaa094f4f7cc4e4d5a1e3ea7be5dfb362dcbb',
     'kernelrelease': (out / 'kernelrelease.txt').read_text().strip(),
     'alpine': '3.24.4/aarch64', 'alpine_minirootfs_sha256': sys.argv[3],
     'image_text_offset': text_offset, 'image_memory_size': image_size,
