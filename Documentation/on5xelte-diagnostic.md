@@ -13,6 +13,12 @@ log and result are retained in the artifact. It then builds the phone target.
 QEMU does not emulate the Samsung bootloader, SYSMMU, DECON, DSI or panel.
 Neither a build nor a QEMU pass establishes a phone boot.
 
+The operator subsequently supplied physical evidence of the final marker on the
+SM-G570F at revision `33e1109`. Recovery re-entry and a complete candidate-image
+comparison against the BOOT partition prefix also passed. This accepts the
+standalone diagnostic only. Kernel-stage research and its separate test gates
+are recorded in [on5xelte-kernel-smoke.md](on5xelte-kernel-smoke.md).
+
 ## Source-derived display hypothesis
 
 Samsung's bootloader leaves a working video-mode scanout. Rather than assume

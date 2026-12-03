@@ -1,0 +1,34 @@
+name: J5 Prime first kernel - QEMU gate
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-kernel-smoke.yml"
+      - "scripts/ci/on5xelte-kernel-smoke.sh"
+      - "kernel/on5xelte/**"
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install kernel compiler and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc cpio curl qemu-system-arm
+      - name: Compile pinned kernel and test actual Alpine initramfs
+        run: bash scripts/ci/on5xelte-kernel-smoke.sh
+      - name: Preserve kernel, rootfs and test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: on5xelte-kernel-smoke-${{ github.sha }}
+          path: dist/on5xelte-kernel-smoke/
+          if-no-files-found: error
+          retention-days: 14
