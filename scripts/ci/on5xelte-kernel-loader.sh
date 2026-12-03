@@ -79,6 +79,15 @@ grep -q 'ON5XELTE ALPINE INIT REACHED' "$out/qemu/console.txt"
 grep -q 'Alpine release: 3.24.4' "$out/qemu/console.txt"
 if grep -q 'Kernel panic' "$out/qemu/console.txt"; then exit 1; fi
 grep -q 'ARM64 CACHE READY: MMU=0 D-cache=0 PoC cleaned' "$out/qemu/console.txt"
+grep -q 'ENTRY TRACE: copied kernel/initrd and FDT magic OK' "$out/qemu/console.txt"
+grep -q 'ENTRY TRACE: BRANCH NEXT' "$out/qemu/console.txt"
+python3 - "$out/qemu/console.txt" <<'PY'
+from pathlib import Path
+import re, sys
+s = Path(sys.argv[1]).read_text()
+m = re.search(r'CNTVCT delta=([0-9a-f]+):([0-9a-f]+)', s)
+assert m and (int(m[1], 16) << 32 | int(m[2], 16)) > 0
+PY
 
 # Reproduce the observed C=1 guard failure, then run the repair under the
 # identical fixture. These flags are confined to the QEMU builds below.
@@ -117,7 +126,47 @@ for fixture in legacy-refusal cache-on; do
         if grep -qE 'Kernel panic|refusing .*jump' "$out/qemu/$fixture/console.txt"; then exit 1; fi
     fi
 done
-printf 'PASS: normal and C=1 prepared handoffs reached actual Alpine init; old C=1 guard refused without marker. QEMU does not qualify hardware cache coherency.\n' > "$out/qemu/result.txt"
+
+# Positive control for the exception observer: replace only the first Image
+# instruction with BRK #0x531 in a separately labelled QEMU-only loader.
+# The untouched kernel input is restored before the phone build below.
+make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- clean
+make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- virt_kernel_smoke_defconfig
+sed -i "s/^CONFIG_PAYLOAD_ENTRY=.*/CONFIG_PAYLOAD_ENTRY=$payload_entry/" .config
+make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- silentoldconfig
+mkdir -p "$out/qemu/entry-brk"
+python3 - "$out/kernel-input/Image" "$out/qemu/entry-brk/kernel-patch.json" <<'PY'
+from pathlib import Path
+import hashlib, json, struct, sys
+b = bytearray(Path(sys.argv[1]).read_bytes())
+original = bytes(b[:4])
+struct.pack_into('<I', b, 0, 0xd4200000 | (0x531 << 5))
+Path('blob/Image').write_bytes(b)
+Path(sys.argv[2]).write_text(json.dumps({
+    'purpose': 'QEMU-only first Image instruction BRK; NEVER a phone payload',
+    'offset': 0, 'original_bytes': original.hex(), 'BRK_immediate': '0x531',
+    'fixture_sha256': hashlib.sha256(b).hexdigest(),
+    'expected_ESR': '0xf2000531', 'expected_ELR': '0x50000000',
+}, indent=2) + '\n')
+PY
+make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)"
+cp uniLoader "$out/qemu/entry-brk/uniLoader.bin"
+cp uniLoader.o "$out/qemu/entry-brk/uniLoader.elf"
+cp .config "$out/qemu/entry-brk/loader.config"
+cp "$out/qemu/command.sh" "$out/qemu/entry-brk/command.sh"
+set +e
+bash "$out/qemu/entry-brk/command.sh" > "$out/qemu/entry-brk/console.txt" 2>&1
+status=$?
+set -e
+cat "$out/qemu/entry-brk/console.txt"
+[[ "$status" == 124 ]]
+grep -q 'EARLY EL1 EXCEPTION vector=4 ESR=f2000531 EC=3c' "$out/qemu/entry-brk/console.txt"
+grep -q 'ELR=0:50000000' "$out/qemu/entry-brk/console.txt"
+grep -q 'TRACE STOP: record screen' "$out/qemu/entry-brk/console.txt"
+if grep -qE 'ON5XELTE ALPINE INIT REACHED|Kernel panic' "$out/qemu/entry-brk/console.txt"; then exit 1; fi
+cp "$out/kernel-input/Image" blob/Image
+cmp "$out/kernel-input/Image" blob/Image
+printf 'PASS: normal/C1 actual Alpine init, legacy C1 refusal, first-Image BRK caught with exact ESR/ELR. QEMU does not qualify physical cache/display or post-MMU exception coverage.\n' > "$out/qemu/result.txt"
 
 make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- clean
 dtc -I dts -O dtb -o "$out/on5xelte-smoke.dtb" devices/on5xelte/smoke.dts
@@ -131,6 +180,7 @@ cp uniLoader "$out/uniLoader.bin"
 cp uniLoader.o "$out/uniLoader.elf"
 cp .config "$out/loader.config"
 grep -q '^CONFIG_ARM64_HANDOFF_CACHE=y$' "$out/loader.config"
+grep -q '^CONFIG_ARM64_HANDOFF_TRACE=y$' "$out/loader.config"
 if grep -qE '^CONFIG_ARM64_HANDOFF_TEST_.*=y$' "$out/loader.config"; then exit 1; fi
 aarch64-linux-gnu-nm -n uniLoader.o > "$out/loader-symbols.txt"
 python3 - "$out" <<'PY'
@@ -147,6 +197,7 @@ assert b[56:60] == b'ARM\x64'
 assert struct.unpack_from('<Q', b, 8)[0] == 0x80000
 base = symbols['_image_start']
 assert base == 0x47000000
+assert symbols['arm64_trace_vectors'] % 2048 == 0
 assert base + struct.unpack_from('<Q', b, 16)[0] < 0x50000000
 payloads = {'kernel': out / 'kernel-input/Image', 'dtb': out / 'on5xelte-smoke.dtb', 'ramdisk': out / 'kernel-input/initramfs.cpio.gz'}
 for symbol, path in payloads.items():
@@ -161,6 +212,9 @@ m = {'loader_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text
      'embedded_payloads': {k: {'sha256': hashlib.sha256(p.read_bytes()).hexdigest(), 'bytes': p.stat().st_size, 'offset': symbols[k]-base} for k,p in payloads.items()},
      'qemu_handoff': 'PASS', 'phone_kernel_boot_tested': False,
      'qemu_cache_fixture': 'PASS: legacy refusal reproduced; cache preparation reached actual Alpine init',
+     'qemu_entry_trace': 'PASS: first Image BRK caught with exact ESR/ELR; normal and C1 actual Alpine init reached',
+     'entry_trace_boundary': 'EL1 physical vectors only while MMU off; not proof against post-MMU exceptions/reset/deadlock',
+     'entry_trace_phone_payload': 'Original kernel and initramfs unchanged; BRK fixture absent from phone payload',
      'cache_boundary': 'QEMU exercises instructions and software control flow, not Exynos physical cache coherency',
      'raw_binary_flashable': False, 'network_or_SSH': False,
      'physical_marker': 'ON5XELTE ALPINE INIT REACHED',

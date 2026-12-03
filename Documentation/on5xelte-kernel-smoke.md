@@ -64,6 +64,46 @@ it is intentionally not claimed by this kernel/initramfs gate.
 
 ## Source-family ledger
 
+### Observation after CACHE READY
+
+The operator's next hardware run (`196f9f3`, official 7.4-rc5) stopped producing
+visible output after `ARM64 CACHE READY`. This proves the loader checked M=0,C=0;
+it does not prove Image entry, a kernel panic or a CPU hang. USB is absent by
+design in this smoke payload. The phone returned to matching TWRP after the
+earlier trial; the new trial's recovery return/readback remains separate evidence.
+
+The next experiment changes only loader observation. Kernel Image/initramfs,
+phone DT, placement, timer configuration and cache preparation stay unchanged.
+An opt-in EL1 vector logger captures ESR/ELR/FAR/SPSR onto the loader's own stack,
+prints them and holds; copied payloads/FDT magic, MPIDR and bounded CNTVCT reads
+are checked/reported before the final branch. `BRANCH NEXT` is explicitly still
+a loader marker. This does not supply a first-instruction Linux breadcrumb.
+
+Falsifiers: copied-byte mismatch stops before entry; completed moving CNTVCT
+reads disprove an inaccessible/stopped virtual counter at this boundary, not
+timer-IRQ failure. A reported EL1 exception supplies its actual syndrome/PC.
+Silence after BRANCH NEXT is still ambiguous: physical loader vectors/code and
+framebuffer are not in the kernel's initial mapping, so the observer is only
+reliable before MMU-on. Higher-EL traps, reset/deadlock and later console setup
+remain outside its coverage. If inconclusive, a separate actual-primary_entry
+framebuffer stamp is the next experiment rather than a speculative timer fix.
+
+QEMU must still reach the actual unmodified 7.4-rc5/Alpine init on normal and C1
+entries. A separately labelled fixture changes only the first Image instruction
+to `BRK #0x531`; it must be caught with ESR `f2000531` and ELR `50000000`, with
+no init marker. CI restores the original Image and verifies embedded bytes before
+building the phone candidate. The BRK fixture is never a phone payload.
+
+Source refresh: exact `fe6ff8d5` head.S and pi/map_kernel.c retain inherited EL1
+vectors until `__primary_switched`; EFI earlycon rejects absent EFI screen-info,
+and simplefb initializes later. Stock/OEM CPU affinities/PSCI agree with the smoke
+DT. OEM `7f38891` uses DT26MHz before CNTFRQ and splits clocksource/clockevent
+between architected timer and MCT; that difference is not yet a demonstrated
+failure. Lore's 2026-11-20 early FDT mapping barrier discussion is relevant, but
+the candidate already contains the discussed DSB/ISB, so no barrier fix is added.
+The prior mobile/distribution/AOSP/boot-model ledger remains applicable; no
+peripheral/clock/voltage change is justified by the observed last loader line.
+
 Consulted sources are pinned below; queries establish only their stated scope.
 Access failures remain gaps, not negative support verdicts.
 

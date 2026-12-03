@@ -8,6 +8,14 @@ menu "Architecture"
 		  entry, disable and clean the data caches, and clean payload
 		  ranges to PoC before invalidating the instruction cache.
 
+	config ARM64_HANDOFF_TRACE
+		bool "Observe the EL1 pre-MMU kernel handoff"
+		depends on ARM64_HANDOFF_CACHE
+		help
+		  Diagnostic only: verify copied payloads, report CPU/counter state
+		  and install an EL1 exception logger on the loader's own stack.
+		  Physical vectors cannot cover Linux after its MMU mapping switch.
+
 	config ARM64_HANDOFF_TEST_DCACHE
 		bool "QEMU-only cache-on handoff fixture"
 		depends on ARM64_HANDOFF_CACHE && QEMU_BOARD_VIRT

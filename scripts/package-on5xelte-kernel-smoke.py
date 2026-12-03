@@ -39,6 +39,8 @@ def main():
         raise ValueError('Unreviewed kernel revision')
     if not manifest.get('qemu_cache_fixture', '').startswith('PASS:'):
         raise ValueError('Missing cache-on handoff regression gate')
+    if not manifest.get('qemu_entry_trace', '').startswith('PASS:'):
+        raise ValueError('Missing deliberate first-Image exception observer gate')
     if manifest['network_or_SSH'] or manifest['kernel_input']['block_storage_support']:
         raise ValueError('Unexpected experiment scope')
     loader = (artifact / 'uniLoader.bin').read_bytes()
@@ -96,6 +98,8 @@ def main():
         'qemu_loader_kernel_init': 'PASS', 'phone_kernel_boot_tested': False,
         'network_or_SSH': False, 'block_storage_support': False,
         'physical_marker': manifest['physical_marker'], 'write_scope': ['BOOT'],
+        'entry_trace': manifest['qemu_entry_trace'],
+        'entry_trace_boundary': manifest['entry_trace_boundary'],
         'private_packaging': True,
     }
     (out / 'package-manifest.json').write_text(json.dumps(report, indent=2) + '\n')

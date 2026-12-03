@@ -12,6 +12,9 @@
 
 extern void arm64_dcache_disable(void);
 extern void arm64_clean_range_poc(unsigned long start, unsigned long end);
+#ifdef CONFIG_ARM64_HANDOFF_TRACE
+extern void arm64_trace_prepare(void *kernel, void *dt, void *ramdisk);
+#endif
 
 static unsigned long handoff_sctlr(void)
 {
@@ -103,6 +106,9 @@ void arch_load_kernel(void* kernel, void* dt, void* ramdisk)
 			__asm__ volatile("wfe");
 	}
 	printk(KERN_INFO, "ARM64 CACHE READY: MMU=0 D-cache=0 PoC cleaned\n");
+#endif
+#ifdef CONFIG_ARM64_HANDOFF_TRACE
+	arm64_trace_prepare(kernel, dt, ramdisk);
 #endif
 	load_kernel_and_jump(dt, 0, 0, 0, (void*)CONFIG_PAYLOAD_ENTRY);
 }
