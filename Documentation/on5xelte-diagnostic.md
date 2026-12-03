@@ -2,9 +2,9 @@
 
 ## Scope and current status
 
-Build uniLoader with `CONFIG_EMBED_LINUX` disabled: no Linux, synthetic kernel,
-DTB or ramdisk is linked. After board/console initialization it prints
-`DIAGNOSTIC READY - uniLoader is running` and holds. This isolates loader entry
+Build validloader (the ON5XELTE uniLoader fork) with `CONFIG_EMBED_LINUX`
+disabled: no Linux, synthetic kernel, DTB or ramdisk is linked. After board/console initialization it prints
+`DIAGNOSTIC READY - validloader is running` and holds. This isolates loader entry
 and visible console from the later mainline/Alpine init + SSH work.
 
 The Actions workflow first runs this startup/relocation path on QEMU virt with
@@ -14,8 +14,8 @@ QEMU does not emulate the Samsung bootloader, SYSMMU, DECON, DSI or panel.
 Neither a build nor a QEMU pass establishes a phone boot.
 
 The operator subsequently supplied physical evidence of the final marker on the
-SM-G570F at revision `33e1109`. Recovery re-entry and a complete candidate-image
-comparison against the BOOT partition prefix also passed. This accepts the
+SM-G570F at revision `33e1109` under the original uniLoader branding. Recovery
+re-entry and a complete candidate-image comparison against the BOOT partition prefix also passed. This accepts the
 standalone diagnostic only. Kernel-stage research and its separate test gates
 are recorded in [on5xelte-kernel-smoke.md](on5xelte-kernel-smoke.md).
 

@@ -32,8 +32,9 @@ status=$?
 set -e
 cat "$out/qemu/console.txt"
 [[ "$status" == 124 ]]
-grep -q 'welcome to uniLoader .* on qemu-virt' "$out/qemu/console.txt"
-grep -q 'DIAGNOSTIC READY - uniLoader is running' "$out/qemu/console.txt"
+grep -q 'welcome to validloader .* on qemu-virt' "$out/qemu/console.txt"
+grep -Fq "because bootloader shouldn't be complicated." "$out/qemu/console.txt"
+grep -q 'DIAGNOSTIC READY - validloader is running' "$out/qemu/console.txt"
 if grep -q 'Booting kernel' "$out/qemu/console.txt"; then
     echo 'Unexpected kernel handoff in diagnostic mode' >&2
     exit 1
@@ -62,7 +63,7 @@ assert b[56:60] == b'ARM\x64'
 assert struct.unpack_from('<Q', b, 8)[0] == 0x80000
 image_size = struct.unpack_from('<Q', b, 16)[0]
 assert len(b) <= image_size < 0x100000
-assert b'DIAGNOSTIC READY - uniLoader is running' in b
+assert b'DIAGNOSTIC READY - validloader is running' in b
 assert b'samsung-on5xelte' in b
 assert not any(x in (out / 'symbols.txt').read_text() for x in [' boot_kernel', ' arch_load_kernel'])
 manifest = {
@@ -77,9 +78,9 @@ manifest = {
 }
 (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 (out / 'READ-ME-FIRST.txt').write_text(
-    'Diagnostic uniLoader only; no Linux and no Alpine. Hardware not yet tested.\n'
+    'Diagnostic validloader only; no Linux and no Alpine. Hardware not yet tested.\n'
     'Raw uniLoader.bin is NOT an Android boot image. Package locally with stock BOOT.\n'
-    'Expected screen: DIAGNOSTIC READY - uniLoader is running. Reset to exit.\n'
+    'Expected screen: DIAGNOSTIC READY - validloader is running. Reset to exit.\n'
     'QEMU only validates generic AArch64 startup, relocation and diagnostic stop.\n')
 files = sorted(p for p in out.rglob('*') if p.is_file() and p.name != 'SHA256SUMS')
 (out / 'SHA256SUMS').write_text(''.join(

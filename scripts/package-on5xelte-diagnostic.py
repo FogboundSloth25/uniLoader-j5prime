@@ -59,7 +59,7 @@ def main():
         raise ValueError('Expected a small ARM64 diagnostic Image')
     if struct.unpack_from('<Q', loader, 8)[0] != 0x80000:
         raise ValueError('Diagnostic Image offset differs from stock ARM64 Image')
-    if b'DIAGNOSTIC READY - uniLoader is running' not in loader:
+    if b'DIAGNOSTIC READY - validloader is running' not in loader:
         raise ValueError('Not the standalone diagnostic loader')
     if b'samsung-on5xelte' not in loader:
         raise ValueError('Wrong target')

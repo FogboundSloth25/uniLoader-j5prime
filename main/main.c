@@ -14,15 +14,15 @@ extern struct board_data board_ops;
 
 static void print_splash(void)
 {
-	printk(KERN_INFO, "             .__.____                     .___\n");
-	printk(KERN_INFO, " __ __  ____ |__|    |    _________     __| _/___________\n");
-	printk(KERN_INFO, "|  |  \\/    \\|  |    |   /  _ \\__  \\   / __ |/ __ \\_  __\\\n");
-	printk(KERN_INFO, "|  |  /   |  \\  |    |__(  <_> ) __ \\_/ /_/ \\  ___/|  |\\/\n");
-	printk(KERN_INFO, "|____/|___|  /__|_______ \\____(____  /\\____ |\\___  >__|\n");
-	printk(KERN_INFO, "           \\/           \\/         \\/      \\/    \\/\n");
+	printk(KERN_INFO, "            _ _     _ _                 _\n");
+	printk(KERN_INFO, "__   ____ _| (_) __| | | ___   __ _  __| | ___ _ __\n");
+	printk(KERN_INFO, "\\ \\ / / _` | | |/ _` | |/ _ \\ / _` |/ _` |/ _ \\ '__|\n");
+	printk(KERN_INFO, " \\ V / (_| | | | (_| | | (_) | (_| | (_| |  __/ |\n");
+	printk(KERN_INFO, "  \\_/ \\__,_|_|_|\\__,_|_|\\___/ \\__,_|\\__,_|\\___|_|\n");
+	printk(KERN_INFO, "because bootloader shouldn't be complicated.\n");
 
 	printk(KERN_INFO, "passed board initialization\n");
-	printk(KERN_INFO, "welcome to uniLoader %s on %s\n", VER_TAG, board_ops.name);
+	printk(KERN_INFO, "welcome to validloader %s on %s\n", VER_TAG, board_ops.name);
 }
 
 void main(void* dt, void* kernel, void* ramdisk)
@@ -39,7 +39,7 @@ void main(void* dt, void* kernel, void* ramdisk)
 #ifdef CONFIG_EMBED_LINUX
 	boot_kernel(dt, kernel, ramdisk);
 #else
-	printk(KERN_NOTICE, "DIAGNOSTIC READY - uniLoader is running\n");
+	printk(KERN_NOTICE, "DIAGNOSTIC READY - validloader is running\n");
 	printk(KERN_NOTICE, "No Linux payload. Holding here; reset to exit.\n");
 	HANG();
 #endif

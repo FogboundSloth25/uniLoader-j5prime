@@ -27,6 +27,15 @@ No speculative timer, framebuffer-provider, memory reservation or barrier fix
 is combined with the experiment. The previous FDT barrier discussion is already
 implemented in the selected upstream revision.
 
+## Observed result on SM-G570F
+
+The operator photo from 2026-12-03 shows loader revision c711359 and the white
+LINUX ENTERED marker inside its magenta frame. This confirms execution of the
+modified kernel at actual primary_entry and visible framebuffer scanout on the
+phone. The intentional stop is expected; later kernel setup, Alpine init,
+network and SSH are not qualified by this observation. Recovery return and the
+exact BOOT-prefix readback remain separately tracked in private host evidence.
+
 ## Reproducible software gate
 
 J5 Prime actual Linux entry stamp fetches the previously successful baseline

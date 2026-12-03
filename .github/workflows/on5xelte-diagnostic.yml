@@ -42,5 +42,5 @@ jobs:
           retention-days: 14
       - name: Summary
         run: |
-          echo '## Diagnostic uniLoader built; QEMU relocation test passed' >> "$GITHUB_STEP_SUMMARY"
+          echo '## Diagnostic validloader built; QEMU relocation test passed' >> "$GITHUB_STEP_SUMMARY"
           echo 'No synthetic or real kernel is embedded. Hardware boot remains untested. Package locally with the verified stock BOOT; do not flash the raw binary.' >> "$GITHUB_STEP_SUMMARY"

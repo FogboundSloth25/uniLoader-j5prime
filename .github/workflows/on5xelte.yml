@@ -1,4 +1,4 @@
-name: J5 Prime uniLoader compile check
+name: J5 Prime validloader compile check
 
 on:
   workflow_dispatch:
@@ -42,6 +42,6 @@ jobs:
           retention-days: 14
       - name: Write build summary
         run: |
-          echo '## ON5XELTE uniLoader compilation passed' >> "$GITHUB_STEP_SUMMARY"
+          echo '## ON5XELTE validloader compilation passed' >> "$GITHUB_STEP_SUMMARY"
           echo 'This is a compile-only artifact with synthetic payloads. It contains no Linux kernel or Alpine system. Do not flash it.' >> "$GITHUB_STEP_SUMMARY"
           echo 'See manifest.json, SHA256SUMS, resolved.config and toolchain.txt in the artifact.' >> "$GITHUB_STEP_SUMMARY"

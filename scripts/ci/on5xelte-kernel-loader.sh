@@ -73,7 +73,8 @@ status=$?
 set -e
 cat "$out/qemu/console.txt"
 [[ "$status" == 124 ]]
-grep -q 'welcome to uniLoader .* on qemu-virt' "$out/qemu/console.txt"
+grep -q 'welcome to validloader .* on qemu-virt' "$out/qemu/console.txt"
+grep -Fq "because bootloader shouldn't be complicated." "$out/qemu/console.txt"
 grep -q 'Booting kernel' "$out/qemu/console.txt"
 grep -q 'ON5XELTE ALPINE INIT REACHED' "$out/qemu/console.txt"
 grep -q 'Alpine release: 3.24.4' "$out/qemu/console.txt"
