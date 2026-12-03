@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       kernel_run_id:
-        description: Successful first-kernel workflow run; empty uses the pinned initial run
+        description: Successful first-kernel workflow run; defaults to the pinned Linux 7.4-rc5 run
         required: false
         type: string
-        default: "47129331802"
+        default: "47137084616"
   push:
     branches: ["port/on5xelte-uniloader"]
     paths:
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      KERNEL_RUN_ID: ${{ inputs.kernel_run_id || '47129331802' }}
+      KERNEL_RUN_ID: ${{ inputs.kernel_run_id || '47137084616' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install loader compiler and emulator

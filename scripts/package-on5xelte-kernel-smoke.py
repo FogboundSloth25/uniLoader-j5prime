@@ -33,8 +33,12 @@ def main():
     manifest = json.loads((artifact / 'manifest.json').read_text())
     if manifest['target'] != 'SM-G570F/on5xelte' or manifest['qemu_handoff'] != 'PASS':
         raise ValueError('Wrong target or missing loader-mediated QEMU gate')
-    if manifest['kernel_input']['kernel_commit'] != 'd3ea45613b621fe94bf77735ad3ccfeec168954c':
+    if (manifest['kernel_input']['kernel_repository'] != 'torvalds/linux'
+            or manifest['kernel_input']['kernel_tag'] != 'v7.4-rc5'
+            or manifest['kernel_input']['kernel_commit'] != 'fe6ff8d5d675c01793b9f051d16055dd4aa75244'):
         raise ValueError('Unreviewed kernel revision')
+    if not manifest.get('qemu_cache_fixture', '').startswith('PASS:'):
+        raise ValueError('Missing cache-on handoff regression gate')
     if manifest['network_or_SSH'] or manifest['kernel_input']['block_storage_support']:
         raise ValueError('Unexpected experiment scope')
     loader = (artifact / 'uniLoader.bin').read_bytes()

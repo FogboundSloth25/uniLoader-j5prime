@@ -47,6 +47,14 @@ requires the repair to reach the actual kernel/Alpine init under the same
 fixture, in addition to normal entry. Test-only flags are forbidden in the
 phone configuration. QEMU cannot validate physical Exynos cache coherency.
 The physical display hypothesis remains untested for the Linux consumer.
+The isolated repair run `47137497063` passed the normal handoff, legacy C=1
+refusal and repaired C=1 handoff with the unchanged 7.2.11 payload. The separate
+official 7.4-rc5 kernel/initramfs run `47137084616` passed its missing-init
+negative control and actual Alpine init test. The default loader workflow now
+pins that successful 7.4-rc5 input and repeats all handoff cases. Neither result
+is a phone kernel boot. No old-kernel execution on the phone was observed;
+the next hardware observation first distinguishes cache preparation from kernel
+entry using their separate markers, then checks the requested new kernel.
 Private packaging with `scripts/package-on5xelte-kernel-smoke.py` remains required;
 neither raw-loader artifact is a Samsung BOOT image.
 Do not reuse the J4 board DTS or enable its eMMC root, panel, PMIC or modem.

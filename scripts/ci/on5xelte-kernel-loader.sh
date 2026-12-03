@@ -23,7 +23,9 @@ from pathlib import Path
 import json, struct, sys
 out = Path(sys.argv[1])
 m = json.loads((out / 'manifest.json').read_text())
-assert m['kernel_commit'] == 'd3ea45613b621fe94bf77735ad3ccfeec168954c'
+assert m['kernel_repository'] == 'torvalds/linux'
+assert m['kernel_tag'] == 'v7.4-rc5'
+assert m['kernel_commit'] == 'fe6ff8d5d675c01793b9f051d16055dd4aa75244'
 assert m['qemu_result'] == 'PASS: kernel and Alpine init reached'
 assert m['alpine'] == '3.24.4/aarch64'
 assert not m['network_or_SSH'] and not m['block_storage_support']
