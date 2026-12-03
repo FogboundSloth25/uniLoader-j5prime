@@ -352,6 +352,14 @@ menu "Device Support"
 		help
 		  Say Y if you want to include support for Samsung Galaxy Note5
 
+	config SAMSUNG_ON5XELTE
+		bool "Build-only support for Samsung Galaxy J5 Prime"
+		default n
+		depends on EXYNOS_7570
+		help
+		  Compile-only, headless ON5XELTE target. Hardware initialization
+		  and bootloader-to-kernel handoff are not yet qualified.
+
 	config SAMSUNG_ON7XELTE
 		bool "Support for Samsung Galaxy J7 Prime"
 		default n

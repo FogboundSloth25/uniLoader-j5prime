@@ -21,3 +21,6 @@ blob/Image
 blob/dtb
 drivers/*.a
 blob/ramdisk
+blob/compile-check.dts
+artifacts/
+dist/
