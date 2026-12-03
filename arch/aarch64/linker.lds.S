@@ -15,15 +15,18 @@ OUTPUT_FORMAT("elf64-littleaarch64")
 OUTPUT_ARCH(aarch64)
 TARGET(binary)
 
+#ifdef CONFIG_EMBED_LINUX
 INPUT(KERNEL_PATH)
 INPUT(DTB_PATH)
 #ifndef CONFIG_RAMDISK_NO_COPY
 INPUT(RAMDISK_PATH)
 #endif
+#endif
 
 SECTIONS
 {
 	. = TEXT_BASE;
+	_image_start = .;
 
 	.text : {
 #ifdef CONFIG_POSITION_INDEPENDENT
@@ -33,6 +36,7 @@ SECTIONS
 		*(.text.*)
 	}
 
+#ifdef CONFIG_EMBED_LINUX
 	.kernel ALIGN(4096) : {
 		kernel = .;
 		KERNEL_PATH
@@ -48,6 +52,7 @@ SECTIONS
 		ramdisk = .;
 		RAMDISK_PATH
 	}
+#endif
 #endif
 
 	.rodata ALIGN(8) : {
@@ -83,17 +88,19 @@ SECTIONS
 #endif
 	}
 
+#ifdef CONFIG_EMBED_LINUX
 	kernel_size = SIZEOF(.kernel);
 #ifdef CONFIG_RAMDISK_NO_COPY
 	ramdisk_size = RAMDISK_SIZE;
 #else
 	ramdisk_size = SIZEOF(.ramdisk);
 #endif
+#endif
 #ifdef CONFIG_POSITION_INDEPENDENT
 	_reloc_size = _reloc_end - _reloc_start;
 #endif
 #ifdef CONFIG_LINUX_KRNL_HEADER_IMG
-	_kernel_size = _stack_end - _start;
+	_kernel_size = _stack_end - _image_start;
 #endif
 
 	/* size optimization for flat binaries */

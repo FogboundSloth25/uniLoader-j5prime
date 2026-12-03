@@ -10,4 +10,12 @@ menu "Architecture"
 		help
 		  Say Y if your want to appened a linux kernel image header to
 		  uniLoader.
+
+	config LINUX_IMAGE_TEXT_OFFSET
+		hex "ARM64 Image text offset"
+		depends on LINUX_KRNL_HEADER_IMG
+		default 0x0
+		help
+		  Offset from the RAM base used by the previous bootloader's
+		  ARM64 Image protocol. Match the board's established boot path.
 endmenu

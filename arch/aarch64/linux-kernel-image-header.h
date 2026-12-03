@@ -32,7 +32,7 @@
 	 */
 	b	\entry
 	.long	0				/* reserved */
-	.quad	0				/* text_offset */
+	.quad	CONFIG_LINUX_IMAGE_TEXT_OFFSET	/* text_offset */
 	.quad	_kernel_size			/* image_size, see linker script */
 	.quad	LINUX_IMAGE_FLAGS		/* flags */
 	.quad	0				/* reserved */

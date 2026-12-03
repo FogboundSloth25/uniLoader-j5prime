@@ -36,7 +36,13 @@ void main(void* dt, void* kernel, void* ramdisk)
 
 	INITCALL(board_ops.ops.late_init);
 
+#ifdef CONFIG_EMBED_LINUX
 	boot_kernel(dt, kernel, ramdisk);
+#else
+	printk(KERN_NOTICE, "DIAGNOSTIC READY - uniLoader is running\n");
+	printk(KERN_NOTICE, "No Linux payload. Holding here; reset to exit.\n");
+	HANG();
+#endif
 
 	// todo: reset the board?
 	printk(KERN_EMERG, "Something wrong happened, we shouldn't be here. Hanging....\n");

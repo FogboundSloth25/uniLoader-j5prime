@@ -1,6 +1,9 @@
 # Samsung Galaxy J5 Prime (SM-G570F / ON5XELTE)
 
-## Current stage
+## Initial compile-check stage
+
+This section records the initial compile-only milestone. The current hardware
+experiment is described in [on5xelte-diagnostic.md](on5xelte-diagnostic.md).
 
 This fork is preparing uniLoader for a mainline Linux + Alpine Linux port.
 The selected userspace goal is SSH started by init. Kernel, Alpine release,

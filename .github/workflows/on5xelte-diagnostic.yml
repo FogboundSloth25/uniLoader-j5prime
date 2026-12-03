@@ -1,0 +1,46 @@
+name: J5 Prime diagnostic loader
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-diagnostic.yml"
+      - "scripts/ci/on5xelte-diagnostic.sh"
+      - "configs/*diagnostic_defconfig"
+      - "board/**"
+      - "arch/**"
+      - "main/**"
+      - "include/**"
+      - "lib/**"
+      - "soc/**"
+      - "drivers/**"
+      - "Makefile"
+      - "Kconfig"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install compiler and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu qemu-system-arm
+      - name: Test relocation and diagnostic stop in QEMU, then build ON5XELTE
+        run: bash scripts/ci/on5xelte-diagnostic.sh
+      - name: Upload diagnostic loader and QEMU evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: on5xelte-DIAGNOSTIC-${{ github.sha }}
+          path: dist/on5xelte-diagnostic/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Summary
+        run: |
+          echo '## Diagnostic uniLoader built; QEMU relocation test passed' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No synthetic or real kernel is embedded. Hardware boot remains untested. Package locally with the verified stock BOOT; do not flash the raw binary.' >> "$GITHUB_STEP_SUMMARY"

@@ -49,6 +49,7 @@ ENTRY(_start)
 	isb
 
 	/* Fall through */
+#ifdef CONFIG_EMBED_LINUX
 	adrp    x0, dtb             /* Load page of dtb */
 	add     x0, x0, #:lo12:dtb  /* Add offset within the page */
 	adrp    x1, kernel          /* Load page of kernel */
@@ -56,6 +57,11 @@ ENTRY(_start)
 #ifndef CONFIG_RAMDISK_NO_COPY
 	adrp    x2, ramdisk          /* Load page of kernel */
 	add     x2, x2, #:lo12:ramdisk /* Add offset within the page */
+#endif
+#else
+	mov x0, xzr
+	mov x1, xzr
+	mov x2, xzr
 #endif
 
 	bl main

@@ -37,6 +37,8 @@ menu "Building options"
 		default y
 		help
 		  Select this if you want uniLoader to load a linux kernel and device tree
+		  On AArch64, disabling this builds a diagnostic loader that stops
+		  after board initialization without needing any payload blobs.
 
 	config KERNEL_PATH
 		string "Path to kernel image"
