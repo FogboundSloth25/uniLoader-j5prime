@@ -5,3 +5,4 @@
 obj-$(CONFIG_POSITION_INDEPENDENT) += aarch64/reloc.o
 obj-y += aarch64/start.o aarch64/memcpy.o
 obj-$(CONFIG_EMBED_LINUX) += aarch64/load-kernel.o
+obj-$(CONFIG_ARM64_HANDOFF_CACHE) += aarch64/cache.o

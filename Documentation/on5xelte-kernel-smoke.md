@@ -33,8 +33,19 @@ phone loader with `devices/on5xelte/smoke.dts`. That DT contains only generic bo
 primitives and the accepted firmware framebuffer, with the observed conservative
 RAM limit and all stock declared carveouts retained. Native peripheral/provider
 nodes are absent. Embedded bytes, runtime footprint and payload bounds are checked.
-The phone handoff refuses MMU/data-cache-on entry or a changed framebuffer
-address/format; architectural state is printed rather than silently changed.
+The first phone trial (`47e6427`) reached the handoff guard with EL1,
+SCTLR `0x30c5183e` (M=0, C=1), CNTFRQ=0, then explicitly refused the jump.
+Linux did not execute. The old rule that C=1 itself violated the boot protocol
+is withdrawn: the versioned protocol requires MMU off and a clean Image at PoC.
+The repaired path still refuses MMU-on entry or a changed framebuffer
+address/format. On its Cortex-A53 targets it masks DAIF, disables C, cleans and
+invalidates all data/unified levels by set/way, then cleans the copied Image,
+initramfs and writable DT ranges to PoC by VA and invalidates the instruction
+cache. It checks M=0,C=0 before branching; the other SCTLR bits are preserved.
+The QEMU gate reproduces the old refusal under an explicit C=1 fixture and
+requires the repair to reach the actual kernel/Alpine init under the same
+fixture, in addition to normal entry. Test-only flags are forbidden in the
+phone configuration. QEMU cannot validate physical Exynos cache coherency.
 The physical display hypothesis remains untested for the Linux consumer.
 Private packaging with `scripts/package-on5xelte-kernel-smoke.py` remains required;
 neither raw-loader artifact is a Samsung BOOT image.
@@ -66,6 +77,7 @@ Access failures remain gaps, not negative support verdicts.
 | Alpine userspace | Official aarch64 stable release index; aports `a348eb207a68a234146d0c9b302f80495b99bc5c`; initramfs documentation | Minirootfs release/file/hash pinned in CI. Dropbear init service source inspected for later stage. One Dropbear APKBUILD fetch timed out; SSH wiki URL returned 404, so those are not evidence. |
 | Apple / firmware-boot / Windows Phone | Boot-model applicability assessment | Not applicable: demonstrated retail Samsung Android boot-image/TWRP path, not iBoot, UEFI/ACPI or Windows Phone chain. |
 | Component documents | Exact-kernel ARM GIC, ARM64 boot protocol and simple-framebuffer implementation/binding; stock DT | Sufficient source authority for this generic boot/QEMU experiment. Full handset schematics and unprobed peripherals remain outside this experiment; no guessed regulator/clock/panel writes are introduced. |
+| Handoff repair / requested next kernel | `torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244` (`v7.4-rc5`), `Documentation/arch/arm64/booting.rst`, `arch/arm64/kernel/head.S`; `u-boot/u-boot@ece349ade2973e220f524ce59e59711cc919263f`, `arch/arm/cpu/armv8/cache.S`, `cache_v8.c` | ARM64 PoC/MMU/interrupt contract and Cortex-A53 cache maintenance sequence. Existing board-source ledger is retained; no peripheral changes. Fix is first exercised with the existing kernel input, then the kernel upgrade is a separate change. Official tag and kernel.org release index agree on 7.4-rc5, dated 2026-11-29 (checked 2026-12-03); this is a release candidate. |
 
 The official Alpine archive URL and immutable hashes are recorded in the build
 script/manifest. No private stock image, serial, calibration or SSH private key

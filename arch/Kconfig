@@ -1,4 +1,27 @@
 menu "Architecture"
+	config ARM64_HANDOFF_CACHE
+		bool "Prepare ARM64 caches before the Linux handoff"
+		depends on EMBED_LINUX
+		depends on SAMSUNG_ON5XELTE || QEMU_BOARD_VIRT
+		help
+		  For the qualified Cortex-A53 smoke targets: require MMU-off
+		  entry, disable and clean the data caches, and clean payload
+		  ranges to PoC before invalidating the instruction cache.
+
+	config ARM64_HANDOFF_TEST_DCACHE
+		bool "QEMU-only cache-on handoff fixture"
+		depends on ARM64_HANDOFF_CACHE && QEMU_BOARD_VIRT
+		help
+		  Test fixture only. Set SCTLR.C with the MMU off before copying
+		  the kernel. Never enable this in a phone configuration.
+
+	config ARM64_HANDOFF_TEST_REFUSAL
+		bool "QEMU-only legacy guard negative control"
+		depends on ARM64_HANDOFF_TEST_DCACHE
+		help
+		  Reproduce the old guard's refusal of SCTLR.C=1 instead of
+		  preparing the caches. The acceptance marker must stay absent.
+
 	config POSITION_INDEPENDENT
 		bool "Code relocation during early boot"
 		help

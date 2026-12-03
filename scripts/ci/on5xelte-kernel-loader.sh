@@ -76,7 +76,43 @@ grep -q 'Booting kernel' "$out/qemu/console.txt"
 grep -q 'ON5XELTE ALPINE INIT REACHED' "$out/qemu/console.txt"
 grep -q 'Alpine release: 3.24.4' "$out/qemu/console.txt"
 if grep -q 'Kernel panic' "$out/qemu/console.txt"; then exit 1; fi
-printf 'PASS: uniLoader relocation -> FDT initrd patch -> kernel -> Alpine init. QEMU virt only.\n' > "$out/qemu/result.txt"
+grep -q 'ARM64 CACHE READY: MMU=0 D-cache=0 PoC cleaned' "$out/qemu/console.txt"
+
+# Reproduce the observed C=1 guard failure, then run the repair under the
+# identical fixture. These flags are confined to the QEMU builds below.
+for fixture in legacy-refusal cache-on; do
+    make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- clean
+    make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- virt_kernel_smoke_defconfig
+    sed -i "s/^CONFIG_PAYLOAD_ENTRY=.*/CONFIG_PAYLOAD_ENTRY=$payload_entry/" .config
+    printf '\nCONFIG_ARM64_HANDOFF_TEST_DCACHE=y\n' >> .config
+    if [[ "$fixture" == legacy-refusal ]]; then
+        printf 'CONFIG_ARM64_HANDOFF_TEST_REFUSAL=y\n' >> .config
+    fi
+    make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- silentoldconfig
+    make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)"
+    mkdir -p "$out/qemu/$fixture"
+    cp uniLoader "$out/qemu/$fixture/uniLoader.bin"
+    cp uniLoader.o "$out/qemu/$fixture/uniLoader.elf"
+    cp .config "$out/qemu/$fixture/loader.config"
+    cp "$out/qemu/command.sh" "$out/qemu/$fixture/command.sh"
+    set +e
+    bash "$out/qemu/$fixture/command.sh" > "$out/qemu/$fixture/console.txt" 2>&1
+    status=$?
+    set -e
+    cat "$out/qemu/$fixture/console.txt"
+    [[ "$status" == 124 ]]
+    grep -q 'QEMU FIXTURE: SCTLR.C=1 with MMU off' "$out/qemu/$fixture/console.txt"
+    if [[ "$fixture" == legacy-refusal ]]; then
+        grep -q 'LEGACY GUARD: refusing cache-on kernel jump' "$out/qemu/$fixture/console.txt"
+        if grep -qE 'ARM64 CACHE READY|ON5XELTE ALPINE INIT REACHED' "$out/qemu/$fixture/console.txt"; then exit 1; fi
+    else
+        grep -q 'ARM64 CACHE READY: MMU=0 D-cache=0 PoC cleaned' "$out/qemu/$fixture/console.txt"
+        grep -q 'ON5XELTE ALPINE INIT REACHED' "$out/qemu/$fixture/console.txt"
+        grep -q 'Alpine release: 3.24.4' "$out/qemu/$fixture/console.txt"
+        if grep -qE 'Kernel panic|refusing .*jump' "$out/qemu/$fixture/console.txt"; then exit 1; fi
+    fi
+done
+printf 'PASS: normal and C=1 prepared handoffs reached actual Alpine init; old C=1 guard refused without marker. QEMU does not qualify hardware cache coherency.\n' > "$out/qemu/result.txt"
 
 make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- clean
 dtc -I dts -O dtb -o "$out/on5xelte-smoke.dtb" devices/on5xelte/smoke.dts
@@ -89,6 +125,8 @@ make ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)"
 cp uniLoader "$out/uniLoader.bin"
 cp uniLoader.o "$out/uniLoader.elf"
 cp .config "$out/loader.config"
+grep -q '^CONFIG_ARM64_HANDOFF_CACHE=y$' "$out/loader.config"
+if grep -qE '^CONFIG_ARM64_HANDOFF_TEST_.*=y$' "$out/loader.config"; then exit 1; fi
 aarch64-linux-gnu-nm -n uniLoader.o > "$out/loader-symbols.txt"
 python3 - "$out" <<'PY'
 from pathlib import Path
@@ -117,6 +155,8 @@ m = {'loader_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text
      'raw_loader_sha256': hashlib.sha256(b).hexdigest(), 'raw_loader_bytes': len(b),
      'embedded_payloads': {k: {'sha256': hashlib.sha256(p.read_bytes()).hexdigest(), 'bytes': p.stat().st_size, 'offset': symbols[k]-base} for k,p in payloads.items()},
      'qemu_handoff': 'PASS', 'phone_kernel_boot_tested': False,
+     'qemu_cache_fixture': 'PASS: legacy refusal reproduced; cache preparation reached actual Alpine init',
+     'cache_boundary': 'QEMU exercises instructions and software control flow, not Exynos physical cache coherency',
      'raw_binary_flashable': False, 'network_or_SSH': False,
      'physical_marker': 'ON5XELTE ALPINE INIT REACHED',
      'framebuffer_hypothesis': 'Firmware mapping remains at accepted diagnostic address/layout; native panel/clock drivers absent.'}

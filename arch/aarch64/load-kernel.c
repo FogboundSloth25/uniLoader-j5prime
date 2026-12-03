@@ -7,10 +7,24 @@
 #include <main/boot.h>
 #include <string.h>
 
-#ifdef CONFIG_SAMSUNG_ON5XELTE
+#ifdef CONFIG_ARM64_HANDOFF_CACHE
 #include <lib/debug.h>
 
-static void on5xelte_check_handoff(void)
+extern void arm64_dcache_disable(void);
+extern void arm64_clean_range_poc(unsigned long start, unsigned long end);
+
+static unsigned long handoff_sctlr(void)
+{
+	unsigned long el, sctlr;
+	__asm__ volatile("mrs %0, CurrentEL" : "=r"(el));
+	if (el == 8)
+		__asm__ volatile("mrs %0, sctlr_el2" : "=r"(sctlr));
+	else
+		__asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
+	return sctlr;
+}
+
+static void arm64_check_handoff(void)
 {
 	unsigned long el, sctlr, frequency;
 	__asm__ volatile("mrs %0, CurrentEL" : "=r"(el));
@@ -23,10 +37,17 @@ static void on5xelte_check_handoff(void)
 	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frequency));
 	printk(KERN_INFO, "ARM64 handoff CurrentEL=%x SCTLR=%x CNTFRQ=%x\n",
 	       (unsigned int)el, (unsigned int)sctlr, (unsigned int)frequency);
-	/* ARM64 boot protocol requires MMU and data cache disabled. */
-	if (sctlr & 5)
+	/* Keep the MMU-off requirement. C=1 is prepared, not rejected. */
+	if (sctlr & 1)
 		goto refuse;
-#ifdef CONFIG_SIMPLE_FB
+#ifdef CONFIG_ARM64_HANDOFF_TEST_REFUSAL
+	/* Same failing predicate as phone revision 47e6427; rig only. */
+	if (sctlr & 4) {
+		printk(KERN_ERR, "LEGACY GUARD: refusing cache-on kernel jump\n");
+		goto refuse;
+	}
+#endif
+#if defined(CONFIG_SAMSUNG_ON5XELTE) && defined(CONFIG_SIMPLE_FB)
 	/* This first kernel DT describes the physically accepted ARGB surface. */
 	unsigned int fb = *(volatile unsigned int*)0x14830880;
 	unsigned int format = (*(volatile unsigned int*)0x14830050 >> 2) & 31;
@@ -35,7 +56,7 @@ static void on5xelte_check_handoff(void)
 #endif
 	return;
 refuse:
-	printk(KERN_ERR, "ON5XELTE handoff contract differs; refusing kernel jump\n");
+	printk(KERN_ERR, "ARM64 handoff contract differs; refusing kernel jump\n");
 	for (;;)
 		__asm__ volatile("wfe");
 }
@@ -43,16 +64,45 @@ refuse:
 
 void arch_load_kernel(void* kernel, void* dt, void* ramdisk)
 {
-#ifdef CONFIG_SAMSUNG_ON5XELTE
-	on5xelte_check_handoff();
+#ifdef CONFIG_ARM64_HANDOFF_TEST_DCACHE
+	/* QEMU fixture: mirror the observed M=0,C=1, not phone MMIO. */
+	unsigned long fixture_el, fixture_sctlr;
+	__asm__ volatile("mrs %0, CurrentEL" : "=r"(fixture_el));
+	fixture_sctlr = handoff_sctlr();
+	if (fixture_sctlr & 1)
+		for (;;)
+			__asm__ volatile("wfe");
+	fixture_sctlr |= 4;
+	if (fixture_el == 8)
+		__asm__ volatile("msr sctlr_el2, %0\nisb" :: "r"(fixture_sctlr) : "memory");
+	else
+		__asm__ volatile("msr sctlr_el1, %0\nisb" :: "r"(fixture_sctlr) : "memory");
+	printk(KERN_INFO, "QEMU FIXTURE: SCTLR.C=1 with MMU off\n");
+#endif
+#ifdef CONFIG_ARM64_HANDOFF_CACHE
+	arm64_check_handoff();
 #endif
 	memcpy((void*)CONFIG_PAYLOAD_ENTRY, kernel, (unsigned long) &kernel_size);
 #ifndef CONFIG_RAMDISK_NO_COPY
 	__optimized_memcpy((void*)CONFIG_RAMDISK_ENTRY, ramdisk, (unsigned long) &ramdisk_size);
 #endif
-#ifdef CONFIG_SAMSUNG_ON5XELTE
-	/* Newly copied instructions must be visible before the final branch. */
+#ifdef CONFIG_ARM64_HANDOFF_CACHE
+	arm64_dcache_disable();
+	arm64_clean_range_poc(CONFIG_PAYLOAD_ENTRY,
+		CONFIG_PAYLOAD_ENTRY + (unsigned long)&kernel_size);
+	arm64_clean_range_poc(CONFIG_RAMDISK_ENTRY,
+		CONFIG_RAMDISK_ENTRY + (unsigned long)&ramdisk_size);
+	arm64_clean_range_poc((unsigned long)dt,
+		(unsigned long)dt + CONFIG_FDT_BUF_SIZE);
+	/* No new dirty data is allocated after cache disable. */
 	__asm__ volatile("dsb sy\nic iallu\ndsb sy\nisb" ::: "memory");
+	unsigned long ready = handoff_sctlr();
+	if (ready & 5) {
+		printk(KERN_ERR, "ARM64 cache preparation failed; refusing jump\n");
+		for (;;)
+			__asm__ volatile("wfe");
+	}
+	printk(KERN_INFO, "ARM64 CACHE READY: MMU=0 D-cache=0 PoC cleaned\n");
 #endif
 	load_kernel_and_jump(dt, 0, 0, 0, (void*)CONFIG_PAYLOAD_ENTRY);
 }
