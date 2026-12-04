@@ -31,6 +31,7 @@ def ssh(args,key,known,p,command='',**kw):
     return subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15,**kw)
 def main():
     a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--base',type=Path,required=True);a.add_argument('--linux','--dt-context',dest='linux',type=Path,required=True);x=a.parse_args();out=x.out.resolve();base=x.base.resolve();linux=x.linux.resolve();os.chdir(ROOT)
+    run(['python3','scripts/ci/on5xelte-usb-configfs-test.py','--out',str(out/'configfs-contract.json')])
     case=out/'usb-ssh';case.mkdir();cache=out/'apk';cache.mkdir(exist_ok=True)
     lock=json.loads((R.EXPERIMENT/'apk-lock.json').read_text())
     for row in lock['packages']:

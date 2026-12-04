@@ -4,6 +4,16 @@ set -eu
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 umask 077
 fail() { echo "USB_SSH_FAIL: $*"; exit 1; }
+configfs_write() {
+    echo "USB_SSH_CONFIGFS_WRITE=$1"
+    if printf '%s\n' "$2" >"$g/$1"; then
+        echo "USB_SSH_CONFIGFS_OK=$1"
+    else
+        rc=$?
+        fail "configfs attribute=$1 status=$rc"
+    fi
+}
+# END_CONFIGFS_HELPERS
 [ -s /root/.ssh/authorized_keys ] || fail 'no authorized public key; refusing server'
 [ "$(stat -c %a /root/.ssh)" = 700 ] || fail 'authorization directory mode'
 [ "$(stat -c %a /root/.ssh/authorized_keys)" = 600 ] || fail 'authorization file mode'
@@ -38,27 +48,29 @@ if [ "${VALIDLOADER_CI_VIRTIO:-0}" != 1 ]; then
     g=/sys/kernel/config/usb_gadget/validloader
     mkdir "$g"
     # Linux gadget test identity. Not a production VID/PID assignment.
-    echo 0x1d6b >"$g/idVendor"
-    echo 0x0104 >"$g/idProduct"
-    echo 0x0200 >"$g/bcdUSB"
+    configfs_write idVendor 0x1d6b
+    configfs_write idProduct 0x0104
+    configfs_write bcdUSB 0x0200
     mkdir "$g/strings/0x409"
-    echo "validloader-ssh-key:$host_public" >"$g/strings/0x409/serialnumber"
-    echo validloader >"$g/strings/0x409/manufacturer"
-    echo 'SM-G570F RAM-only USB SSH test' >"$g/strings/0x409/product"
+    configfs_write strings/0x409/serialnumber "validloader-ssh-key:$host_public"
+    configfs_write strings/0x409/manufacturer validloader
+    configfs_write strings/0x409/product 'SM-G570F RAM-only USB SSH test'
     mkdir "$g/configs/c.1"
-    echo 0xc0 >"$g/configs/c.1/bmAttributes"
-    echo 100 >"$g/configs/c.1/MaxPower"
+    configfs_write configs/c.1/bmAttributes 0xc0
+    configfs_write configs/c.1/MaxPower 100
     mkdir "$g/configs/c.1/strings/0x409"
-    echo 'ECM SSH only' >"$g/configs/c.1/strings/0x409/configuration"
+    configfs_write configs/c.1/strings/0x409/configuration 'ECM SSH only'
     mkdir "$g/functions/ecm.ssh"
-    echo 02:76:6c:64:00:01 >"$g/functions/ecm.ssh/dev_addr"
-    echo 02:76:6c:64:00:02 >"$g/functions/ecm.ssh/host_addr"
-    echo "$iface" >"$g/functions/ecm.ssh/ifname"
+    configfs_write functions/ecm.ssh/dev_addr 02:76:6c:64:00:01
+    configfs_write functions/ecm.ssh/host_addr 02:76:6c:64:00:02
+    # gether_set_ifname() requires exactly one %d before netdev allocation.
+    # The resulting interface is still checked against vldusb0 after bind.
+    configfs_write functions/ecm.ssh/ifname 'vldusb%d'
     ln -s "$g/functions/ecm.ssh" "$g/configs/c.1/ecm.ssh"
     # Public host key is also published on the independently identified USB
     # device descriptor before first enumeration. Host must anchor to the
     # known physical connector, never trust an arbitrary network keyscan.
-    echo "$udc" >"$g/UDC"
+    configfs_write UDC "$udc"
     [ "$(cat "$g/functions/ecm.ssh/ifname")" = "$iface" ] || fail 'gadget netdev differs'
 fi
 [ -e "/sys/class/net/$iface" ] || fail 'expected netdev absent'

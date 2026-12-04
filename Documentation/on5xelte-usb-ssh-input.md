@@ -173,3 +173,18 @@ validation rejected that volume-key DT before any hardware write. All three
 DT variants now pass the pinned schema locally. Continuations preserve old
 partial phone outputs separately and may recover the identical binding
 database from a second digest-pinned archive without rebuilding the Image.
+
+
+## Physical ECM ifname failure
+
+The phone reached /usb-ssh-init with CPU_ONLINE=0-3 and four processor records,
+then selected the OF-qualified13600000.usb UDC and printed Invalid argument.
+Inspection of the exact kernel's u_ether.c/gether_set_ifname proves the runtime
+literal vldusb0 is invalid here: configfs requires exactly one %d template.
+Write vldusb%d before binding; retain the post-bind vldusb0/sysfs checks.
+Each configfs write now emits attribute-specific before/success/failure markers,
+including UDC bind. The source-hashed native predicate test rejects the old
+literal and invalid templates, while a /dev/full shell test verifies the
+attribute-specific failure path. Neither test emulates configfs or USB hardware.
+The virtio SSH fixture remains an explicit physical USB substitution. A new
+ECM enumeration, traffic and SSH test on the handset is still required.

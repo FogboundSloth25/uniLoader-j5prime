@@ -1,13 +1,13 @@
 {
-  "run": 47370314712,
-  "source_commit": "165baba87cc0c4d96979fad41c64d8ee4fb9c980",
-  "artifact_id": 15860055439,
+  "run": 47374770042,
+  "source_commit": "14de81d9d0f0ba3a109c0ab5a8ee1ba61a202649",
+  "artifact_id": 15862151654,
   "Image_sha256": "337ed4a1c30ac6d127d32a2b7e12f832dce426330b327b4eda74bb7189643394",
-  "artifact_bytes": 129717901,
-  "artifact_digest": "sha256:759e51ea77b279ecef4d74ecff3b9aea60c621b298bb3806c900135a1c03def6",
+  "artifact_bytes": 178816916,
+  "artifact_digest": "sha256:d4f379d3de4f7962c7c9db2981e8037db54172d1e6b27db06a55dd9279b33353",
   "ZIP_CRC": "PASS",
-  "partial_inventory_verified": 16062,
-  "inventory_scope": "Complete fresh compile and eight-control inventory; phone button DT validation was deliberately fail-closed",
+  "partial_inventory_verified": 16162,
+  "inventory_scope": "Full verified ZIP and 16162 inventory entries; all eight kernel/loader controls, SSH software and three phone DT gates passed",
   "kernel_build_run": 47370314712,
   "kernel_build_source_commit": "165baba87cc0c4d96979fad41c64d8ee4fb9c980",
   "additional_completed_gates": [
@@ -17,13 +17,5 @@
     "64KiB bidirectional transfer",
     "independent second ingress isolation",
     "three reconnects with same real kernel boot UUID"
-  ],
-  "schema_source": {
-    "run": 47360517848,
-    "source_commit": "1e57e246fee1fb07474856fc22a0473dd6f92f40",
-    "artifact_id": 15854326646,
-    "artifact_bytes": 119540151,
-    "artifact_digest": "sha256:dae78edd14443060395522ec87add7bc5d86ad31c96291e994e7bf34258d759c",
-    "processed_schema_sha256": "1c323442dd1c07fdb67884242fbb2a9168d4aa0e3bb41806bfc14ee1628fecf1"
-  }
+  ]
 }
