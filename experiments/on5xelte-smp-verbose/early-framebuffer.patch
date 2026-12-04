@@ -30,7 +30,7 @@ index f100060..728fd91 100644
 +obj-$(CONFIG_ON5XELTE_EARLYCON)    += on5xelte_earlycon.o
 diff --git a/drivers/video/console/on5xelte_earlycon.c b/drivers/video/console/on5xelte_earlycon.c
 new file mode 100644
-index 0000000..6ac893a
+index 0000000..a8e2293
 --- /dev/null
 +++ b/drivers/video/console/on5xelte_earlycon.c
 @@ -0,0 +1,357 @@
@@ -137,7 +137,7 @@ index 0000000..6ac893a
 +
 +static void on5xelte_fb_clear_scanline(unsigned int y, const struct on5xelte_surface *si)
 +{
-+	unsigned long *dst;
++	u32 *dst;
 +	u16 len;
 +
 +	len = si->lfb_linelength;
