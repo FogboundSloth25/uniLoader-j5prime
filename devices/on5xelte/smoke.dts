@@ -65,6 +65,7 @@
     chosen {
         #address-cells = <2>;
         #size-cells = <1>;
+        ranges;
         bootargs = "console=tty0 rdinit=/init maxcpus=1 loglevel=8 ignore_loglevel keep_bootcon clk_ignore_unused pd_ignore_unused panic=0";
         framebuffer@67000000 {
             compatible = "simple-framebuffer";
