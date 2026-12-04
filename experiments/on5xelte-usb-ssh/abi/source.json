@@ -1,0 +1,8 @@
+{
+  "license": "GPL-2.0-only",
+  "source": "https://github.com/torvalds/linux/blob/fe6ff8d5d675c01793b9f051d16055dd4aa75244/drivers/usb/gadget/function/u_ether.c",
+  "commit": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+  "source_sha256": "22bb4775068245650b36171a0fea07ec82bd1ecd5f928a49623b0c80a7a30ce2",
+  "excerpt": "Unmodified complete gether_set_ifname function",
+  "excerpt_sha256": "0cb5cc58a783e674b229c9092ca95b4318e6d03689fb67f393d346e89d900963"
+}

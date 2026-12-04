@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Pinned ifname predicate and shell error-path regression; no USB emulation."""
 from pathlib import Path
-import argparse, hashlib, json, re, shlex, subprocess, tempfile, urllib.request
+import argparse, hashlib, json, re, shlex, subprocess, tempfile
 ROOT=Path(__file__).resolve().parents[2]
 COMMIT='fe6ff8d5d675c01793b9f051d16055dd4aa75244'
 SOURCE='drivers/usb/gadget/function/u_ether.c'
@@ -13,8 +13,12 @@ def main():
     p.add_argument('--out',type=Path,required=True)
     a=p.parse_args()
     url=f'https://raw.githubusercontent.com/torvalds/linux/{COMMIT}/{SOURCE}'
-    data=a.source.read_bytes() if a.source else urllib.request.urlopen(url,timeout=60).read()
-    assert hashlib.sha256(data).hexdigest()==DIGEST
+    if a.source:
+        data=a.source.read_bytes()
+        assert hashlib.sha256(data).hexdigest()==DIGEST
+    else:
+        data=(ROOT/'experiments/on5xelte-usb-ssh/abi/gether_set_ifname.c').read_bytes()
+        assert hashlib.sha256(data).hexdigest()=='0cb5cc58a783e674b229c9092ca95b4318e6d03689fb67f393d346e89d900963'
     text=data.decode()
     function=text.split('int gether_set_ifname(',1)[1].split('EXPORT_SYMBOL_GPL(gether_set_ifname)',1)[0]
     predicate=function[function.index("p = strchr(name, '%');"):function.index('strscpy(net->name, tmp);')]
