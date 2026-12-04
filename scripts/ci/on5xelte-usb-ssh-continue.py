@@ -45,7 +45,7 @@ def main():
  if schema.exists() and (saved/'kernel-input/binding-examples.patch').read_bytes()==(e/'binding-examples.patch').read_bytes():
   # Reuse the already-passed corrected schema gate. Only DT compiler headers
   # and its checked schema database are needed; no Image or schema rerun.
-  linux=build/'dt-context';shutil.copytree(e/'dt-context',linux)
+  linux=build/'dt-context';shutil.copytree(e/'dt-context',linux,symlinks=True)
   for row in json.loads((e/'dt-context-lock.json').read_text()):
    path=linux/row['path'];data=str(path.readlink()).encode() if row['type']=='symlink' else path.read_bytes();assert sha(data)==row['sha256'],row['path']
   target=linux/'Documentation/devicetree/bindings/processed-schema.json';target.parent.mkdir(parents=True);shutil.copyfile(schema,target)
