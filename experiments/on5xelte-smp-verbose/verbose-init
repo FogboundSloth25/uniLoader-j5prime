@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mkdir -p /dev /proc /sys /run /tmp
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+exec >/dev/console 2>&1
+echo
+echo 'ON5XELTE ALPINE INIT REACHED'
+uname -a
+printf 'Alpine release: '; cat /etc/alpine-release
+printf 'Board: '; tr -d '\000' </proc/device-tree/model; echo
+printf 'CPU_POSSIBLE='; cat /sys/devices/system/cpu/possible
+printf 'CPU_PRESENT='; cat /sys/devices/system/cpu/present
+printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online
+printf 'CPU_PROCESSOR_RECORDS='; grep -c '^processor' /proc/cpuinfo
+printf 'CMDLINE='; cat /proc/cmdline
+printf 'MEMORY_SUMMARY\n'; grep -E '^(MemTotal|MemFree|MemAvailable|KernelStack|PageTables|Slab):' /proc/meminfo
+echo 'RAM map preserves both verified firmware banks and every reserved-memory exclusion.'
+echo 'RAM-only first-kernel test. No disks, network or SSH in this stage.'
+echo 'Return to TWRP after recording this screen. No automatic reboot.'
+while :; do sleep 60; done

@@ -1,0 +1,34 @@
+name: J5 Prime SMP Tux and early framebuffer
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-smp-verbose.yml"
+      - "scripts/ci/on5xelte-smp-verbose*"
+      - "experiments/on5xelte-smp-verbose/**"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verbose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install kernel and loader compiler plus QEMU debugger
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-system-arm gdb-multiarch
+      - name: Compile touched objects then pinned kernel and audit actual loader
+        run: bash scripts/ci/on5xelte-smp-verbose.sh
+      - name: Preserve full inputs and raw stage observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: on5xelte-smp-verbose-${{ github.sha }}
+          path: dist/on5xelte-smp-verbose/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,431 @@
+diff --git a/drivers/video/console/Kconfig b/drivers/video/console/Kconfig
+index 9f81af3..0ff185b 100644
+--- a/drivers/video/console/Kconfig
++++ b/drivers/video/console/Kconfig
+@@ -134,5 +134,17 @@ config STI_CONSOLE
+ 	  machines.  Say Y here to build support for it into your kernel.
+ 	  The alternative is to use your primary serial port as a console.
+ 
++config ON5XELTE_EARLYCON
++ bool "Verified on5xelte non-EFI firmware framebuffer early console"
++ depends on ARM64 && OF_EARLY_FLATTREE && FB_SIMPLE=y
++ depends on FRAMEBUFFER_CONSOLE && FONT_8x16 && SERIAL_EARLYCON && PRINTK
++ select FONT_SUPPORT
++ select ARCH_USE_MEMREMAP_PROT
++ help
++   Optional earlycon=on5xeltefb for the verified no-map ARGB8888
++   on5xelte firmware surface only. Uses Normal-NC row mappings before
++   normal WC mapping, then stops before simplefb/fbcon native takeover.
++   No firmware RAM is reclaimed and no display hardware is programmed.
++
+ endmenu
+ 
+diff --git a/drivers/video/console/Makefile b/drivers/video/console/Makefile
+index f100060..728fd91 100644
+--- a/drivers/video/console/Makefile
++++ b/drivers/video/console/Makefile
+@@ -7,3 +7,4 @@ obj-$(CONFIG_DUMMY_CONSOLE)       += dummycon.o
+ obj-$(CONFIG_SGI_NEWPORT_CONSOLE) += newport_con.o
+ obj-$(CONFIG_STI_CONSOLE)         += sticon.o
+ obj-$(CONFIG_VGA_CONSOLE)         += vgacon.o
++obj-$(CONFIG_ON5XELTE_EARLYCON)    += on5xelte_earlycon.o
+diff --git a/drivers/video/console/on5xelte_earlycon.c b/drivers/video/console/on5xelte_earlycon.c
+new file mode 100644
+index 0000000..6ac893a
+--- /dev/null
++++ b/drivers/video/console/on5xelte_earlycon.c
+@@ -0,0 +1,357 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Target-scoped non-EFI early console for the verified on5xelte firmware FB.
++ * Rasterizer derived from drivers/firmware/efi/earlycon.c:
++ * Copyright (C) 2013 Intel Corporation; author Matt Fleming.
++ * No display-controller, clock, power, memory-reservation or PSCI writes.
++ */
++#include <linux/console.h>
++#include <linux/font.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/libfdt.h>
++#include <linux/of_fdt.h>
++#include <linux/on5xelte_earlycon.h>
++#include <linux/serial_core.h>
++#include <linux/string.h>
++#include <asm/early_ioremap.h>
++
++#define FB_BASE 0x67000000ULL
++#define FB_SIZE 0x384000
++#define FB_RESERVED_SIZE 0x708000
++struct on5xelte_surface {
++ u16 lfb_width, lfb_height, lfb_linelength;
++ u32 lfb_size;
++};
++static const struct on5xelte_surface surface = { 720, 1280, 2880, FB_SIZE };
++static struct console *on5xelte_boot_console;
++static const struct font_desc *font;
++static u16 cur_line_y, max_line_y;
++static u32 fb_x_array[1024];
++static u32 fb_x, fb_y;
++static u64 fb_base = FB_BASE;
++static void *on5xelte_fb_memory;
++static bool on5xelte_handed_off;
++
++/* unregister_console synchronizes outstanding writes before the WC unmap. */
++static void on5xelte_fb_stop(void)
++{
++ if (on5xelte_boot_console && console_is_registered(on5xelte_boot_console))
++  unregister_console(on5xelte_boot_console);
++ on5xelte_boot_console = NULL;
++ if (on5xelte_fb_memory) {
++  memunmap(on5xelte_fb_memory);
++  on5xelte_fb_memory = NULL;
++ }
++}
++
++static int __init on5xelte_fb_remap(void)
++{
++ if (!on5xelte_boot_console || !console_is_registered(on5xelte_boot_console))
++  return 0;
++ on5xelte_fb_memory = memremap(FB_BASE, FB_SIZE, MEMREMAP_WC);
++ if (!on5xelte_fb_memory) {
++  pr_err("on5xeltefb: permanent WC map failed; stopping bootconsole\n");
++  on5xelte_fb_stop();
++  return -ENOMEM;
++ }
++ pr_info("on5xeltefb: permanent Normal-NC mapping ready before SMP\n");
++ return 0;
++}
++early_initcall(on5xelte_fb_remap);
++
++/* Called before fbcon can paint or reserve its native Tux rows. */
++void on5xelte_earlycon_handoff(resource_size_t base, resource_size_t size)
++{
++ if (base != FB_BASE || size < FB_SIZE)
++  return;
++ on5xelte_handed_off = true;
++ if (on5xelte_boot_console && console_is_registered(on5xelte_boot_console))
++  pr_info("on5xeltefb: handoff to simplefb; stop early painter\n");
++ on5xelte_fb_stop();
++}
++
++static int __init on5xelte_fb_cleanup(void)
++{
++ if (on5xelte_boot_console && console_is_registered(on5xelte_boot_console))
++  pr_warn("on5xeltefb: no framebuffer handoff; stop before initmem release\n");
++ on5xelte_fb_stop();
++ return 0;
++}
++late_initcall(on5xelte_fb_cleanup);
++
++static __ref void *on5xelte_fb_map(unsigned long start, unsigned long len)
++{
++	pgprot_t fb_prot;
++
++	if (on5xelte_fb_memory)
++		return on5xelte_fb_memory + start;
++
++	fb_prot = pgprot_writecombine(PAGE_KERNEL);
++	return early_memremap_prot(fb_base + start, len, pgprot_val(fb_prot));
++}
++
++static __ref void on5xelte_fb_unmap(void *addr, unsigned long len)
++{
++	if (on5xelte_fb_memory)
++		return;
++
++	early_memunmap(addr, len);
++}
++
++static void on5xelte_fb_clear_scanline(unsigned int y, const struct on5xelte_surface *si)
++{
++	unsigned long *dst;
++	u16 len;
++
++	len = si->lfb_linelength;
++	dst = on5xelte_fb_map(y*len, len);
++	if (!dst)
++		return;
++
++	memset32(dst, 0xff000000, len / sizeof(u32));
++	on5xelte_fb_unmap(dst, len);
++}
++
++static void on5xelte_fb_scroll_up(const struct on5xelte_surface *si)
++{
++	unsigned long *dst, *src;
++	u16 maxlen = 0;
++	u16 len;
++	u32 i, height;
++
++	/* Find the cached maximum x coordinate */
++	for (i = 0; i < max_line_y; i++) {
++		if (fb_x_array[i] > maxlen)
++			maxlen = fb_x_array[i];
++	}
++	maxlen *= 4;
++
++	len = si->lfb_linelength;
++	height = si->lfb_height;
++
++	for (i = 0; i < height - font->height; i++) {
++		dst = on5xelte_fb_map(i*len, len);
++		if (!dst)
++			return;
++
++		src = on5xelte_fb_map((i + font->height) * len, len);
++		if (!src) {
++			on5xelte_fb_unmap(dst, len);
++			return;
++		}
++
++		memmove(dst, src, maxlen);
++
++		on5xelte_fb_unmap(src, len);
++		on5xelte_fb_unmap(dst, len);
++	}
++}
++
++static void on5xelte_fb_write_char(u32 *dst, unsigned char c, unsigned int h,
++				    const struct on5xelte_surface *si)
++{
++	const u32 color_black = 0xff000000;
++	const u32 color_white = 0xffffffff;
++	const u8 *src;
++	int m, n, bytes;
++	u8 x;
++
++	bytes = BITS_TO_BYTES(font->width);
++	src = font->data + c * font->height * bytes + h * bytes;
++
++	for (m = 0; m < font->width; m++) {
++		n = m % 8;
++		x = *(src + m / 8);
++		if ((x >> (7 - n)) & 1)
++			*dst = color_white;
++		else
++			*dst = color_black;
++		dst++;
++	}
++}
++
++static void
++on5xelte_fb_write(struct console *con, const char *str, unsigned int num)
++{
++	const struct on5xelte_surface *si = &surface;
++	u32 cur_fb_x = fb_x;
++	unsigned int len;
++	const char *s;
++	void *dst;
++
++	len = si->lfb_linelength;
++
++	while (num) {
++		unsigned int linemax = (si->lfb_width - fb_x) / font->width;
++		unsigned int h, count;
++
++		count = strnchrnul(str, num, '\n') - str;
++		if (count > linemax)
++			count = linemax;
++
++		for (h = 0; h < font->height; h++) {
++			unsigned int n, x;
++
++			dst = on5xelte_fb_map((fb_y + h) * len, len);
++			if (!dst)
++				return;
++
++			s = str;
++			n = count;
++			x = fb_x;
++
++			while (n-- > 0) {
++				on5xelte_fb_write_char(dst + x * 4, *s, h, si);
++				x += font->width;
++				s++;
++			}
++
++			on5xelte_fb_unmap(dst, len);
++		}
++
++		num -= count;
++		fb_x += count * font->width;
++		str += count;
++
++		if (num > 0 && *s == '\n') {
++			cur_fb_x = fb_x;
++			fb_x = 0;
++			fb_y += font->height;
++			str++;
++			num--;
++		}
++
++		if (fb_x + font->width > si->lfb_width) {
++			cur_fb_x = fb_x;
++			fb_x = 0;
++			fb_y += font->height;
++		}
++
++		if (fb_y + font->height > si->lfb_height) {
++			u32 i;
++
++			fb_x_array[cur_line_y] = cur_fb_x;
++			cur_line_y = (cur_line_y + 1) % max_line_y;
++
++			fb_y -= font->height;
++			on5xelte_fb_scroll_up(si);
++
++			for (i = 0; i < font->height; i++)
++				on5xelte_fb_clear_scanline(fb_y + i, si);
++		}
++	}
++}
++
++static bool __init prop_u32(const void *dt, int node, const char *key, u32 expected)
++{
++ const fdt32_t *p;
++ int len;
++ p = fdt_getprop(dt, node, key, &len);
++ return p && len == sizeof(*p) && fdt32_to_cpu(*p) == expected;
++}
++
++static bool __init empty_prop(const void *dt, int node, const char *key)
++{
++ int len;
++ return fdt_getprop(dt, node, key, &len) && len == 0;
++}
++
++static bool __init fixed_reg(const void *dt, int parent, int node, u32 size)
++{
++ const fdt32_t *p;
++ int len, cells;
++ if (!prop_u32(dt, parent, "#address-cells", 2))
++  return false;
++ if (prop_u32(dt, parent, "#size-cells", 1))
++  cells = 1;
++ else if (prop_u32(dt, parent, "#size-cells", 2))
++  cells = 2;
++ else
++  return false;
++ p = fdt_getprop(dt, node, "reg", &len);
++ if (!p || len != (2 + cells) * sizeof(*p))
++  return false;
++ return fdt32_to_cpu(p[0]) == 0 && fdt32_to_cpu(p[1]) == FB_BASE &&
++        (cells == 1 || fdt32_to_cpu(p[2]) == 0) &&
++        fdt32_to_cpu(p[1 + cells]) == size;
++}
++
++static bool __init node_available(const void *dt, int node)
++{
++ const char *status;
++ int len;
++ status = fdt_getprop(dt, node, "status", &len);
++ return !status || (len == sizeof("okay") && !memcmp(status, "okay", len)) ||
++        (len == sizeof("ok") && !memcmp(status, "ok", len));
++}
++
++static bool __init verified_surface(void)
++{
++ const void *dt = initial_boot_params;
++ const char *format, *status;
++ int chosen, fb, reserved, pool, len;
++ if (!dt || fdt_check_header(dt))
++  return false;
++ chosen = fdt_path_offset(dt, "/chosen");
++ if (chosen < 0)
++  return false;
++ /* The explicit generic-board flag exists only in labelled QEMU fixture DTs. */
++ if (fdt_node_check_compatible(dt, 0, "samsung,on5xelte") &&
++     !(fdt_node_check_compatible(dt, 0, "linux,dummy-virt") == 0 &&
++       empty_prop(dt, chosen, "validloader,earlycon-test")))
++  return false;
++ fb = fdt_path_offset(dt, "/chosen/framebuffer@67000000");
++ reserved = fdt_path_offset(dt, "/reserved-memory");
++ pool = fdt_path_offset(dt, "/reserved-memory/framebuffer@67000000");
++ if (fb < 0 || reserved < 0 || pool < 0 ||
++     !prop_u32(dt, 0, "#address-cells", 2) ||
++     !((prop_u32(dt, 0, "#size-cells", 1) &&
++        prop_u32(dt, chosen, "#size-cells", 1) &&
++        prop_u32(dt, reserved, "#size-cells", 1)) ||
++       (prop_u32(dt, 0, "#size-cells", 2) &&
++        prop_u32(dt, chosen, "#size-cells", 2) &&
++        prop_u32(dt, reserved, "#size-cells", 2))) ||
++     !node_available(dt, reserved) || !node_available(dt, pool) ||
++     fdt_getprop(dt, pool, "reusable", &len) ||
++     fdt_node_check_compatible(dt, fb, "simple-framebuffer") ||
++     !empty_prop(dt, chosen, "ranges") || !empty_prop(dt, reserved, "ranges") ||
++     !empty_prop(dt, pool, "no-map") ||
++     !fixed_reg(dt, chosen, fb, FB_SIZE) ||
++     !fixed_reg(dt, reserved, pool, FB_RESERVED_SIZE) ||
++     !prop_u32(dt, fb, "width", 720) || !prop_u32(dt, fb, "height", 1280) ||
++     !prop_u32(dt, fb, "stride", 2880))
++  return false;
++ format = fdt_getprop(dt, fb, "format", &len);
++ if (!format || len != sizeof("a8r8g8b8") || memcmp(format, "a8r8g8b8", len))
++  return false;
++ status = fdt_getprop(dt, fb, "status", &len);
++ return status && len == sizeof("okay") && !memcmp(status, "okay", len);
++}
++
++static int __init on5xelte_fb_setup(struct earlycon_device *device, const char *opt)
++{
++ void *test;
++ u32 i;
++ if ((opt && *opt) || !verified_surface())
++  return -ENODEV;
++ font = get_default_font(surface.lfb_width, surface.lfb_height, NULL, NULL);
++ if (!font || font->width != 8 || font->height != 16)
++  return -ENODEV;
++ test = on5xelte_fb_map(0, surface.lfb_linelength);
++ if (!test)
++  return -ENOMEM;
++ on5xelte_fb_unmap(test, surface.lfb_linelength);
++ memset32(fb_x_array, rounddown(surface.lfb_width, font->width), ARRAY_SIZE(fb_x_array));
++ max_line_y = surface.lfb_height / font->height + 1;
++ if (max_line_y > ARRAY_SIZE(fb_x_array))
++  return -EINVAL;
++ fb_y = rounddown(surface.lfb_height, font->height) - font->height;
++ on5xelte_fb_scroll_up(&surface);
++ for (i = 0; i < font->height; i++)
++  on5xelte_fb_clear_scanline(fb_y + i, &surface);
++ device->con->write = on5xelte_fb_write;
++ on5xelte_boot_console = device->con;
++ return 0;
++}
++EARLYCON_DECLARE(on5xeltefb, on5xelte_fb_setup);
+diff --git a/drivers/video/fbdev/simplefb.c b/drivers/video/fbdev/simplefb.c
+index 75284eb..dd0fddc 100644
+--- a/drivers/video/fbdev/simplefb.c
++++ b/drivers/video/fbdev/simplefb.c
+@@ -19,6 +19,7 @@
+ #include <linux/io.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/on5xelte_earlycon.h>
+ #include <linux/of_clk.h>
+ #include <linux/of_platform.h>
+ #include <linux/of_reserved_mem.h>
+@@ -634,6 +635,8 @@ static int simplefb_probe(struct platform_device *pdev)
+ 		dev_err(&pdev->dev, "Unable to acquire aperture: %d\n", ret);
+ 		goto error_genpds;
+ 	}
++	/* Stop the early painter before fbcon draws native logos and text. */
++	on5xelte_earlycon_handoff(info->fix.smem_start, info->fix.smem_len);
+ 	ret = register_framebuffer(info);
+ 	if (ret < 0) {
+ 		dev_err(&pdev->dev, "Unable to register simplefb: %d\n", ret);
+diff --git a/include/linux/on5xelte_earlycon.h b/include/linux/on5xelte_earlycon.h
+new file mode 100644
+index 0000000..d6541fd
+--- /dev/null
++++ b/include/linux/on5xelte_earlycon.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _LINUX_ON5XELTE_EARLYCON_H
++#define _LINUX_ON5XELTE_EARLYCON_H
++#include <linux/ioport.h>
++#ifdef CONFIG_ON5XELTE_EARLYCON
++void on5xelte_earlycon_handoff(resource_size_t base, resource_size_t size);
++#else
++static inline void on5xelte_earlycon_handoff(resource_size_t base, resource_size_t size) { }
++#endif
++#endif

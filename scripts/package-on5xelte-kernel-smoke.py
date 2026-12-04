@@ -23,6 +23,8 @@ def main():
                         help='Explicitly package the diagnostic that holds after CPU setup, before MMU enable')
     stamps.add_argument('--mmu-on-stamp', action='store_true',
                         help='Explicitly package the MMU-enabled mapped-framebuffer checkpoint')
+    stamps.add_argument('--smp-verbose', action='store_true',
+                        help='Explicitly package the audited early framebuffer and native SMP-logo kernel')
     args = parser.parse_args()
     diagnostic_stamp = args.primary_entry_stamp or args.pre_mmu_stamp or args.mmu_on_stamp
     artifact = args.artifact_dir.resolve()
@@ -70,6 +72,16 @@ def main():
                 or manifest['kernel_input'].get('kernel_is_modified') is not True
                 or manifest['kernel_input'].get('kernel_entry_patch_sha256') != hashlib.sha256(patch.read_bytes()).hexdigest()):
             raise ValueError('Unqualified MMU-on stamp experiment')
+    elif args.smp_verbose:
+        patch = Path(__file__).resolve().parents[1] / 'experiments/on5xelte-smp-verbose/early-framebuffer.patch'
+        if (manifest.get('purpose') != 'linux-smp-native-logo-early-fb-v1'
+                or not manifest.get('qemu_smp_verbose', '').startswith('PASS:')
+                or not manifest.get('qemu_cache_fixture', '').startswith('PASS:')
+                or not manifest.get('qemu_entry_trace', '').startswith('PASS:')
+                or manifest['kernel_input'].get('kernel_is_modified') is not True
+                or manifest['kernel_input'].get('kernel_patch_sha256') != hashlib.sha256(patch.read_bytes()).hexdigest()
+                or manifest.get('expected_online_CPUs') not in (1, 4)):
+            raise ValueError('Unqualified SMP/native-logo/early-fb experiment')
     else:
         if not manifest.get('qemu_cache_fixture', '').startswith('PASS:'):
             raise ValueError('Missing cache-on handoff regression gate')
@@ -130,7 +142,7 @@ def main():
                                     'QEMU actual entry stamp/hold and disabled-probe init control; no Samsung scanout qualification')
     report = {
         'target': 'SM-G570F/on5xelte',
-        'purpose': manifest['purpose'] if diagnostic_stamp else 'first Linux/Alpine init RAM-only test',
+        'purpose': manifest['purpose'] if (diagnostic_stamp or args.smp_verbose) else 'first Linux/Alpine init RAM-only test',
         'loader_commit': manifest['loader_commit'],
         'kernel_input': kernel_input,
         'boot_image_bytes': len(result),
@@ -151,6 +163,11 @@ def main():
         'entry_trace_boundary': manifest.get('entry_trace_boundary', manifest.get('boundary')),
         'private_packaging': True,
     }
+    if args.smp_verbose:
+        report.update(expected_online_CPUs=manifest['expected_online_CPUs'],
+                      qemu_smp_verbose=manifest['qemu_smp_verbose'],
+                      native_Tux_count='automatic from online CPUs; never forced to four',
+                      early_framebuffer='validated Normal-NC bootconsole before SMP, explicit stop before fbcon')
     (out / 'package-manifest.json').write_text(json.dumps(report, indent=2) + '\n')
     if args.primary_entry_stamp:
         (out / 'READ-ME.txt').write_text(
@@ -183,6 +200,16 @@ def main():
             'validloader branding and original Alpine/phone DT retained. No storage/network/SSH added.\n'
             'Notify operator before Download Mode; fresh target/PIT preflight; write BOOT only.\n'
             'Observe at most one minute, photograph marker/last lines, then return to TWRP.\n')
+    elif args.smp_verbose:
+        (out / 'READ-ME.txt').write_text(
+            'BOOT-only early framebuffer/native Tux test; expected CPUs=' + str(manifest['expected_online_CPUs']) + '.\n'
+            'Linux7.4-rc5 with reviewed optional target framebuffer patch; no EFI screen_info invented.\n'
+            'Early text before SMP, native Tux count from online CPUs, then extended Alpine-based test init.\n'
+            'Both verified RAM banks and every firmware reservation are retained.\n'
+            'QEMU verifies software/PTE/pixels/controls, not Samsung firmware CPU_ON or panel/cache hardware.\n'
+            'Notify before every BOOT-only write. If reachable, use adb reboot download, then fresh PIT gate.\n'
+            'Observe at most one minute; photograph early logs/Tux/CPU masks and return to TWRP for readback.\n'
+            'No network, SSH, storage or power-management enablement is included.\n')
     else:
         (out / 'READ-ME.txt').write_text(
             'BOOT-only first kernel/Alpine init test for SM-G570F. Phone kernel boot UNTESTED.\n'
