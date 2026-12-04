@@ -1,0 +1,28 @@
+name: J5 Prime framebuffer handoff audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  framebuffer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install loader compiler and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu flex bison device-tree-compiler qemu-system-arm
+      - name: Reuse built kernel and test real simplefb and fbcon
+        run: python3 scripts/ci/on5xelte-framebuffer-audit.py
+      - name: Preserve actual loader and framebuffer observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: on5xelte-framebuffer-audit-${{ github.sha }}
+          path: dist/on5xelte-framebuffer-audit/
+          if-no-files-found: error
+          retention-days: 14
