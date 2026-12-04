@@ -9,11 +9,15 @@ from pathlib import Path
 CASE = Path(os.environ['ON5XELTE_AUDIT_CASE'])
 SYMS = json.loads((CASE / 'symbols.json').read_text())
 HISTORY = {}
+REGISTER_NAMES = {}
 
 def reg(name):
     errors=[]
-    for n in [name,name.lower()]:
-        try:return int(gdb.parse_and_eval('$'+n))
+    # QEMU v8.2.2 target/arm/helper.c names the AA64 EL1 cpreg SCTLR.
+    names=[name,name.lower()]+(['SCTLR','sctlr'] if name=='SCTLR_EL1' else [])
+    for n in names:
+        try:
+            value=int(gdb.parse_and_eval('$'+n));REGISTER_NAMES[name]=n;return value
         except Exception as e:errors.append(str(e))
     raise RuntimeError('Required CPU register unavailable '+name+str(errors))
 
@@ -93,7 +97,7 @@ class Snapshot(gdb.Command):
             if 'early_full_VA' in HISTORY:
                 assert all(not framebuffer_translation(HISTORY['early_full_VA']+i*4096) for i in range(900)),'Early full framebuffer mapping leaked after teardown'
             assert aliases==HISTORY.get('native_aliases',[]),'Unexpected framebuffer mapping survived teardown'
-        report={'stage':stage,'registers':{k:hex(v) for k,v in regs.items()},'VA_bits':va_bits,'root_level':level,'mapped_pointer':hex(mapped),'verified_NC_pages':pages,'table_pages':len(tables),'mapping_scope':'TTBR1 kernel mappings','teardown_history':HISTORY.copy(),'framebuffer_aliases':aliases,'early_console_pointer':hex(pointer('on5xelte_boot_console')),'early_full_map_pointer':hex(pointer('on5xelte_fb_memory')),'result':'PASS'}
+        report={'stage':stage,'registers':{k:hex(v) for k,v in regs.items()},'register_names':REGISTER_NAMES.copy(),'VA_bits':va_bits,'root_level':level,'mapped_pointer':hex(mapped),'verified_NC_pages':pages,'table_pages':len(tables),'mapping_scope':'TTBR1 kernel mappings','teardown_history':HISTORY.copy(),'framebuffer_aliases':aliases,'early_console_pointer':hex(pointer('on5xelte_boot_console')),'early_full_map_pointer':hex(pointer('on5xelte_fb_memory')),'result':'PASS'}
         (out/'observation.json').write_text(json.dumps(report,indent=2)+'\n')
         gdb.write('ON5XELTE_STAGE_PASS '+stage+'\n')
 Snapshot()
