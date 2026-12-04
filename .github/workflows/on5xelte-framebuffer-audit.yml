@@ -1,6 +1,11 @@
 name: J5 Prime framebuffer handoff audit
 on:
   workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-framebuffer-audit.yml"
+      - "scripts/ci/on5xelte-framebuffer-audit*"
 permissions:
   contents: read
   actions: read
