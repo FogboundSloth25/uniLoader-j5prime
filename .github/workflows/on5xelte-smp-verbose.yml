@@ -1,6 +1,11 @@
 name: J5 Prime SMP Tux and early framebuffer
 on:
   workflow_dispatch:
+    inputs:
+      fresh_kernel:
+        description: Build the pinned kernel instead of reusing identical verified CI inputs
+        type: boolean
+        default: false
   push:
     branches: ["port/on5xelte-uniloader"]
     paths:
@@ -16,6 +21,7 @@ jobs:
     timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
+      FRESH_KERNEL: ${{ inputs.fresh_kernel && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Install kernel and loader compiler plus QEMU debugger

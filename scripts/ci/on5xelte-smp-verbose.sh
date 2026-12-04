@@ -27,6 +27,7 @@ cp "$base/qemu/loader.config" "$out/baseline-qemu-loader.config"
 cp experiments/on5xelte-smp-verbose/early-framebuffer.patch "$out/kernel-input/early-framebuffer.patch"
 cp experiments/on5xelte-smp-verbose/config.fragment "$out/kernel-input/requested.fragment"
 cp experiments/on5xelte-smp-verbose/verbose-init "$out/verbose-init"
+if [[ "${FRESH_KERNEL:-0}" == 1 ]]; then
 git init "$build/linux"
 git -C "$build/linux" remote add origin https://github.com/torvalds/linux.git
 git -C "$build/linux" fetch --depth=1 origin refs/tags/v7.4-rc5
@@ -69,4 +70,39 @@ aarch64-linux-gnu-objdump -d --disassemble=on5xelte_fb_setup "$build/linux/vmlin
 { aarch64-linux-gnu-gcc --version; qemu-system-aarch64 --version; gdb-multiarch --version; } > "$out/toolchain.txt"
 cp "$build/linux/drivers/video/logo/logo_linux_clut224.c" "$out/kernel-input/logo_linux_clut224.c"
 cp "$build/linux/lib/fonts/font_8x16.c" "$out/kernel-input/font_8x16.c"
+  python3 - "$out/kernel-build-provenance.json" <<'PYPROV'
+import json,os,sys
+json.dump({'mode':'fresh compile','run_id':os.environ['GITHUB_RUN_ID'],'source_commit':os.environ['GITHUB_SHA']},open(sys.argv[1],'w'),indent=2)
+PYPROV
+else
+  # Exact successful compile retained by the first runtime-fixture failure.
+  # A patch/config change fails closed; dispatch fresh_kernel=true to rebuild.
+  gh api "repos/$GITHUB_REPOSITORY/actions/runs/47313379098" > "$out/kernel-build-provenance.json"
+  gh api "repos/$GITHUB_REPOSITORY/actions/runs/47313379098/artifacts" > "$build/reuse-artifacts.json"
+  python3 - "$build" "$out" <<'PYREUSE'
+from pathlib import Path
+import json,sys,subprocess,hashlib,zipfile,shutil
+build,out=map(Path,sys.argv[1:]);r=json.loads((out/'kernel-build-provenance.json').read_text())
+assert r['head_sha']=='3e8ed1991d7b592d6104661c08c1e9e339db3d89' and r['status']=='completed'
+a=[x for x in json.loads((build/'reuse-artifacts.json').read_text())['artifacts'] if x['id']==15828759324];assert len(a)==1;a=a[0]
+assert a['digest']=='sha256:0dbf137218d9e6cf0c982c6a0e335eb3a676c60690c0759005035a7b7f1bc4eb'
+z=build/'compiled-kernel.zip'
+with z.open('wb') as f:subprocess.run(['gh','api','repos/'+r['repository']['full_name']+'/actions/artifacts/15828759324/zip'],check=True,stdout=f,timeout=120)
+assert z.stat().st_size==a['size_in_bytes'] and 'sha256:'+hashlib.sha256(z.read_bytes()).hexdigest()==a['digest']
+src=build/'compiled-kernel';src.mkdir()
+with zipfile.ZipFile(z) as f:
+ assert f.testzip() is None
+ for n in f.namelist():assert (src/n).resolve().is_relative_to(src.resolve())
+ f.extractall(src)
+for name in ['early-framebuffer.patch','requested.fragment','baseline.config']:
+ assert (src/'kernel-input'/name).read_bytes()==(out/'kernel-input'/name).read_bytes(),'Rebuild required: '+name
+image=(src/'kernel-input/Image').read_bytes();assert hashlib.sha256(image).hexdigest()=='9b7e7e37818251bc050e930903395a46092c11f1c759fb1cc5581b54240b5987'
+for p in (src/'kernel-input').iterdir():
+ if p.is_file():shutil.copyfile(p,out/'kernel-input'/p.name)
+shutil.copyfile(src/'toolchain.txt',out/'kernel-build-toolchain.txt')
+r={'mode':'reuse identical compiled kernel, runtime tests rerun','run_id':47313379098,'source_commit':r['head_sha'],'artifact_id':a['id'],'artifact_digest':a['digest'],'Image_sha256':hashlib.sha256(image).hexdigest()}
+(out/'kernel-build-provenance.json').write_text(json.dumps(r,indent=2)+'\n')
+PYREUSE
+  { aarch64-linux-gnu-gcc --version; qemu-system-aarch64 --version; gdb-multiarch --version; } > "$out/toolchain.txt"
+fi
 python3 scripts/ci/on5xelte-smp-verbose-qemu.py --out "$out" --base "$base"
