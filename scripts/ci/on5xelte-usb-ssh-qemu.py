@@ -105,11 +105,12 @@ def main():
                     proc.terminate()
                     try:proc.wait(timeout=5)
                     except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+    save(case/'result.json',{'result':'PASS','cases':results,'private_keys_exported':False,'boundary':'Actual validloader/kernel/SSH; generic virtio-net is an explicit USB PHY/UDC substitution'})
     # No host/client private key or guest RAM enters the output tree.
     phones=[]
     for suffix,stage,overlays in [('', 'USB ECM SSH only', []),('-volume','USB plus volume keys',['volume-keys.dtsi']),('-keys','USB plus volume and PMIC power key',['volume-keys.dtsi','power-key.dtsi'])]:
         phone=out/('phone-usb-ssh'+suffix);phone.mkdir();dt=(out/'phone-smp4/on5xelte-smoke.dts').read_text().replace('rdinit=/verbose-init','rdinit=/usb-ssh-init');dt+='\n'+(R.EXPERIMENT/'usb.dtsi').read_text();dt+=''.join('\n'+(R.EXPERIMENT/name).read_text() for name in overlays);(phone/'on5xelte-smoke.dts').write_text(dt)
-        pre=subprocess.check_output(['aarch64-linux-gnu-gcc','-E','-P','-x','assembler-with-cpp','-nostdinc','-I'+str(linux/'include'),str(phone/'on5xelte-smoke.dts')]);(phone/'preprocessed.dts').write_bytes(pre);run(['dtc','-I','dts','-O','dtb','-o',str(phone/'on5xelte-smoke.dtb'),str(phone/'preprocessed.dts')]);validation=subprocess.run(['dt-validate','-s',str(linux/'Documentation/devicetree/bindings/processed-schema.json'),str(phone/'on5xelte-smoke.dtb')],capture_output=True,text=True);(phone/'schema-check.txt').write_text(validation.stdout+validation.stderr);assert validation.returncode==0 and not validation.stdout.strip() and not validation.stderr.strip(),validation.stdout+validation.stderr
+        pre=subprocess.check_output(['aarch64-linux-gnu-gcc','-E','-P','-x','assembler-with-cpp','-nostdinc','-undef','-D__DTS__','-I'+str(linux/'include'),str(phone/'on5xelte-smoke.dts')]);(phone/'preprocessed.dts').write_bytes(pre);run(['dtc','-I','dts','-O','dtb','-o',str(phone/'on5xelte-smoke.dtb'),str(phone/'preprocessed.dts')]);validation=subprocess.run(['dt-validate','-s',str(linux/'Documentation/devicetree/bindings/processed-schema.json'),str(phone/'on5xelte-smoke.dtb')],capture_output=True,text=True);(phone/'schema-check.txt').write_text(validation.stdout+validation.stderr);assert validation.returncode==0 and not validation.stdout.strip() and not validation.stderr.strip(),validation.stdout+validation.stderr
         if not suffix:run(['python3','scripts/ci/on5xelte-usb-udc-test.py','--dtb',str(phone/'on5xelte-smoke.dtb'),'--out',str(out/'udc-identity-fixtures.json')])
         ident=S.loader(phone,image,(phone/'on5xelte-smoke.dtb').read_bytes(),neutral,base,phone=True)
         (phone/'kernel-input').mkdir();(phone/'kernel-input/initramfs.cpio.gz').write_bytes(neutral)
@@ -117,7 +118,6 @@ def main():
         manifest['kernel_input']=dict(manifest['kernel_input'],network_or_SSH=True,usb_patch_sha256=sha((R.EXPERIMENT/'usb-cmu.patch').read_bytes()),buttons_patch_sha256=sha((R.EXPERIMENT/'buttons.patch').read_bytes()),resolved_config_sha256=sha((out/'kernel-input/resolved.config').read_bytes()))
         (phone/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
         phones.append(phone)
-    save(case/'result.json',{'result':'PASS','cases':results,'private_keys_exported':False,'boundary':'Actual validloader/kernel/SSH; generic virtio-net is an explicit USB PHY/UDC substitution'})
     for d in [*phones,out]:
         (d/'SHA256SUMS').write_text(''.join(f'{sha(f.read_bytes())}  {f.relative_to(d)}\n'for f in sorted(d.rglob('*'))if f.is_file() and f.name!='SHA256SUMS'))
 if __name__=='__main__':main()

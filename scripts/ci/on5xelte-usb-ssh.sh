@@ -85,6 +85,7 @@ if grep -E 'Warning \(|from schema \$id:|Error:|error:' "$out/kernel-input/bindi
   echo 'Binding validation reported diagnostics' >&2
   exit 1
 fi
+cp "$build/linux/Documentation/devicetree/bindings/processed-schema.json" "$out/kernel-input/processed-schema.json"
 make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- drivers/video/console/on5xelte_earlycon.o drivers/video/fbdev/simplefb.o drivers/clk/samsung/clk-exynos7570.o drivers/usb/dwc3/dwc3-exynos.o drivers/phy/samsung/phy-exynos5-usbdrd.o drivers/pinctrl/samsung/pinctrl-exynos-arm64.o drivers/pinctrl/samsung/pinctrl-samsung.o drivers/soc/samsung/exynos-speedy.o drivers/mfd/s2mpu06.o drivers/input/misc/s2mpu06-pwrkey.o drivers/input/keyboard/gpio_keys.o | tee "$out/kernel-input/touched-build.txt"
 make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image > "$out/kernel-input/image-build.txt" 2>&1
 cp "$build/linux/arch/arm64/boot/Image" "$out/kernel-input/Image"

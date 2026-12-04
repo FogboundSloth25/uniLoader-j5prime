@@ -166,3 +166,10 @@ missing UUID, validate its format, and record every reconnect outcome before
 asserting the same kernel boot UUID. Configuration changes require a fresh
 Image and all loader/SMP controls; use the workflow fresh_kernel input or an
 explicit [fresh-kernel] commit marker. Runtime-only changes retain cache mode.
+
+Phone DT preprocessing uses Kbuild's -undef -D__DTS__ convention. Without
+-undef the compiler's linux macro changed linux,code into1,code; strict schema
+validation rejected that volume-key DT before any hardware write. All three
+DT variants now pass the pinned schema locally. Continuations preserve old
+partial phone outputs separately and may recover the identical binding
+database from a second digest-pinned archive without rebuilding the Image.

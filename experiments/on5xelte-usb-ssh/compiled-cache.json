@@ -1,18 +1,29 @@
 {
-  "run": 47360517848,
-  "source_commit": "1e57e246fee1fb07474856fc22a0473dd6f92f40",
-  "artifact_id": 15854326646,
-  "artifact_bytes": 119540151,
-  "artifact_digest": "sha256:dae78edd14443060395522ec87add7bc5d86ad31c96291e994e7bf34258d759c",
+  "run": 47370314712,
+  "source_commit": "165baba87cc0c4d96979fad41c64d8ee4fb9c980",
+  "artifact_id": 15860055439,
+  "Image_sha256": "337ed4a1c30ac6d127d32a2b7e12f832dce426330b327b4eda74bb7189643394",
+  "artifact_bytes": 129717901,
+  "artifact_digest": "sha256:759e51ea77b279ecef4d74ecff3b9aea60c621b298bb3806c900135a1c03def6",
   "ZIP_CRC": "PASS",
-  "partial_inventory_verified": 16061,
-  "inventory_scope": "Original kernel/SMP inventory; complete newer ZIP digest additionally anchors corrected schemas and runtime evidence",
-  "Image_sha256": "4c5402021ee05c254e6e70ae8bf973e43156ccb2d9358fa4b4be0a7c14faecbe",
-  "kernel_build_run": 47354265437,
-  "kernel_build_source_commit": "8f8ec98586616dc00132200321a23ad44bb3fa5a",
+  "partial_inventory_verified": 16062,
+  "inventory_scope": "Complete fresh compile and eight-control inventory; phone button DT validation was deliberately fail-closed",
+  "kernel_build_run": 47370314712,
+  "kernel_build_source_commit": "165baba87cc0c4d96979fad41c64d8ee4fb9c980",
   "additional_completed_gates": [
     "strict corrected binding examples",
+    "SSH authentication negatives",
     "PTY",
-    "64KiB bidirectional transfer"
-  ]
+    "64KiB bidirectional transfer",
+    "independent second ingress isolation",
+    "three reconnects with same real kernel boot UUID"
+  ],
+  "schema_source": {
+    "run": 47360517848,
+    "source_commit": "1e57e246fee1fb07474856fc22a0473dd6f92f40",
+    "artifact_id": 15854326646,
+    "artifact_bytes": 119540151,
+    "artifact_digest": "sha256:dae78edd14443060395522ec87add7bc5d86ad31c96291e994e7bf34258d759c",
+    "processed_schema_sha256": "1c323442dd1c07fdb67884242fbb2a9168d4aa0e3bb41806bfc14ee1628fecf1"
+  }
 }

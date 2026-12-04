@@ -39,9 +39,23 @@ def main():
  if current_schema:(out/'schema-versions-current.txt').write_bytes(current_schema)
  (out/'runtime-toolchain.txt').write_text(subprocess.check_output(['aarch64-linux-gnu-gcc','--version'],text=True)+subprocess.check_output(['qemu-system-aarch64','--version'],text=True))
  if (out/'usb-ssh').exists():(out/'usb-ssh').rename(out/f'previous-usb-ssh-failure-{cache["run"]}')
+ for name in ['phone-usb-ssh','phone-usb-ssh-volume','phone-usb-ssh-keys']:
+  if (out/name).exists():(out/name).rename(out/f'previous-{name}-{cache["run"]}')
  (out/'inherited-validation.json').write_text(json.dumps({'completed_kernel_and_SMP_gates':cache,'new_run':os.environ['GITHUB_RUN_ID'],'new_source':os.environ['GITHUB_SHA'],'not_repeated':['kernel compile','touched objects','eight passed SMP/framebuffer controls'],'remaining':['strict corrected binding examples','SSH PTY/transfers/reconnect/isolation/missing-key','three phone DT validations']},indent=2)+'\n')
  base=build/'baseline';(base/'kernel-input').mkdir(parents=True);(base/'qemu').mkdir();shutil.copyfile(out/'kernel-input/original-initramfs.cpio.gz',base/'kernel-input/initramfs.cpio.gz');shutil.copyfile(out/'baseline-loader.config',base/'loader.config');shutil.copyfile(out/'baseline-qemu-loader.config',base/'qemu/loader.config')
- schema=saved/'kernel-input/processed-schema.json'
+ schema=saved/'kernel-input/processed-schema.json';schema_origin=cache
+ if not schema.exists() and cache.get('schema_source'):
+  # An older fully pinned ZIP carries the identical binding database. The
+  # latest fresh compile omitted copying it, so reuse it without a schema build.
+  sc=cache['schema_source'];metadata=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/artifacts/{sc["artifact_id"]}']));assert metadata['digest']==sc['artifact_digest'] and metadata['size_in_bytes']==sc['artifact_bytes'] and not metadata['expired'];assert metadata['workflow_run']['id']==sc['run'] and metadata['workflow_run']['head_sha']==sc['source_commit']
+  archive=build/'completed-schema.zip'
+  with archive.open('wb') as f:run(['gh','api',f'repos/{repo}/actions/artifacts/{sc["artifact_id"]}/zip'],stdout=f,timeout=180)
+  assert archive.stat().st_size==sc['artifact_bytes'] and 'sha256:'+sha(archive.read_bytes())==sc['artifact_digest']
+  with zipfile.ZipFile(archive) as z:
+   assert z.testzip() is None
+   for patch in ['early-framebuffer.patch','usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch']:assert z.read('kernel-input/'+patch)==(saved/'kernel-input'/patch).read_bytes(),patch
+   data=z.read('kernel-input/processed-schema.json');assert sha(data)==sc['processed_schema_sha256']
+  schema=build/'completed-schema.json';schema.write_bytes(data);schema_origin=sc;shutil.copyfile(schema,out/'kernel-input/processed-schema.json')
  if schema.exists() and (saved/'kernel-input/binding-examples.patch').read_bytes()==(e/'binding-examples.patch').read_bytes():
   # Reuse the already-passed corrected schema gate. Only DT compiler headers
   # and its checked schema database are needed; no Image or schema rerun.
@@ -49,7 +63,7 @@ def main():
   for row in json.loads((e/'dt-context-lock.json').read_text()):
    path=linux/row['path'];data=str(path.readlink()).encode() if row['type']=='symlink' else path.read_bytes();assert sha(data)==row['sha256'],row['path']
   target=linux/'Documentation/devicetree/bindings/processed-schema.json';target.parent.mkdir(parents=True);shutil.copyfile(schema,target)
-  (out/'inherited-binding-validation.json').write_text(json.dumps({'run':cache['run'],'artifact_digest':cache['artifact_digest'],'processed_schema_sha256':sha(schema.read_bytes()),'headers':'exact source-pinned standalone DT context; not a kernel source/build substitution'},indent=2)+'\n')
+  (out/'inherited-binding-validation.json').write_text(json.dumps({'run':schema_origin['run'],'artifact_digest':schema_origin['artifact_digest'],'processed_schema_sha256':sha(schema.read_bytes()),'headers':'exact source-pinned standalone DT context; not a kernel source/build substitution'},indent=2)+'\n')
  else:
   linux=build/'linux';run(['git','init',str(linux)]);run(['git','-C',str(linux),'remote','add','origin','https://github.com/torvalds/linux.git']);run(['git','-C',str(linux),'fetch','--depth=1','origin','refs/tags/v7.4-rc5']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','FETCH_HEAD'],text=True).strip()=='c8cbaa094f4f7cc4e4d5a1e3ea7be5dfb362dcbb';run(['git','-C',str(linux),'checkout','--detach','FETCH_HEAD']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','HEAD'],text=True).strip()=='fe6ff8d5d675c01793b9f051d16055dd4aa75244'
   for patch in [ROOT/'experiments/on5xelte-smp-verbose/early-framebuffer.patch',e/'usb-cmu.patch',e/'buttons.patch',e/'pmic-irq-fault.patch',e/'binding-examples.patch']:
