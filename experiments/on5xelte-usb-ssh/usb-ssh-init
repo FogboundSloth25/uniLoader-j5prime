@@ -21,8 +21,23 @@ echo 'RAM-only: no block storage, persistent mounts, DVFS or voltage writes.'
 if grep -qw 'validloader.ci-virtio-net=1' /proc/cmdline; then
     tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'linux,dummy-virt' || exit 1
     i=0
-    while [ ! -e /sys/class/net/eth0 ] && [ "$i" -lt 100 ]; do sleep .1; i=$((i+1)); done
-    ip link set eth0 name vldusb0 || exit 1
+    primary=
+    other=
+    while [ "$i" -lt 100 ]; do
+        for path in /sys/class/net/*; do
+            case "$(cat "$path/address")" in
+                02:76:6c:64:00:11) primary=${path##*/} ;;
+                02:76:6c:64:00:12) other=${path##*/} ;;
+            esac
+        done
+        [ -n "$primary" ] && [ -n "$other" ] && break
+        sleep .1; i=$((i+1))
+    done
+    [ -n "$primary" ] && [ -n "$other" ] || exit 1
+    ip link set "$primary" name vldusb0 || exit 1
+    ip link set "$other" name ciother0 || exit 1
+    ip addr add 172.31.58.2/24 dev ciother0 || exit 1
+    ip link set ciother0 up || exit 1
     export VALIDLOADER_CI_VIRTIO=1
 fi
 /usr/sbin/validloader-usb-ssh &

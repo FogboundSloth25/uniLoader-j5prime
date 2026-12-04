@@ -86,7 +86,7 @@ fixture exercises the real SSH service and rootfs with an explicit virtio-net
 substitution for unmodeled Exynos USB hardware. It requires real authentication,
 wrong-key rejection, no offered password methods, wrong-host-key rejection,
 PTY,64KiB transfers in both directions, repeated connections with one boot_id,
-loopback isolation and fail-closed missing authorization. Ephemeral CI private
+qualified second-interface isolation and fail-closed missing authorization. Ephemeral CI private
 keys and post-key-generation guest RAM must never be exported.
 
 Three standalone phone DTs are validated and packaged as key-neutral templates:
@@ -135,3 +135,12 @@ The default continuation verifies the pinned ZIP/Image/config/patches and source
 boundaries, inherits completed compile/eight-control gates, and runs the
 remaining binding/SSH/phone-DT stages. Dispatch fresh_kernel=true only when the
 compiled inputs change. Full raw inputs and the first failed logs remain retained.
+
+CI47360517848 confirmed PTY and both64KiB transfer directions. Its next
+assertion was an invalid local-loopback isolation hypothesis: a local process
+reached the phone's own assigned address. This does not model another ingress.
+The replacement fixture has two MAC-identified virtio NICs, a second link with
+its own source subnet/return route, and a CI-only **unbound** server as positive
+reachability control. Only after that server authenticates through the second
+link may rejection of the device-bound server qualify isolation. No second
+server or second physical interface is started by the phone image.

@@ -46,7 +46,7 @@ def main():
         authorized=key.with_suffix('.pub').read_bytes();rootfs,_=R.build(original,cache,authorized)
         for name,ramdisk,positive in [('key-only',rootfs,True),('missing-authorization',neutral,False)]:
             c=case/name;c.mkdir();dt=(out/'qemu/quad/fixture.dts').read_text();boot='console=tty0 console=ttyAMA0,115200 rdinit=/usb-ssh-init maxcpus=4 loglevel=8 ignore_loglevel earlycon=on5xeltefb keep_bootcon fbcon=logo-count:-1 clk_ignore_unused pd_ignore_unused validloader.ci-virtio-net=1 panic=0';dt,n=re.subn(r'bootargs = "[^"]*";',lambda _: 'bootargs = "'+boot+'";',dt);assert n==1;(c/'fixture.dts').write_text(dt);run(['dtc','-I','dts','-O','dtb','-o',str(c/'fixture.dtb'),str(c/'fixture.dts')]);S.loader(c,image,(c/'fixture.dtb').read_bytes(),ramdisk,base)
-            p=port();cmd=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu','cortex-a53','-smp','4','-m','2048M','-display','none','-monitor','none','-serial','stdio','-no-reboot','-netdev',f'user,id=ssh,net=172.31.57.0/24,host=172.31.57.1,hostfwd=tcp:127.0.0.1:{p}-172.31.57.2:22','-device','virtio-net-device,netdev=ssh','-device','virtio-rng-device','-kernel',str(c/'uniLoader.bin')];save(c/'command.json',cmd)
+            p=port();other_port=port();control_port=port();assert len({p,other_port,control_port})==3;cmd=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu','cortex-a53','-smp','4','-m','2048M','-display','none','-monitor','none','-serial','stdio','-no-reboot','-netdev',f'user,id=ssh,net=172.31.57.0/24,host=172.31.57.1,hostfwd=tcp:127.0.0.1:{p}-172.31.57.2:22','-device','virtio-net-device,netdev=ssh,mac=02:76:6c:64:00:11','-netdev',f'user,id=other,net=172.31.0.0/16,host=172.31.58.1,dhcpstart=172.31.58.20,hostfwd=tcp:127.0.0.1:{other_port}-172.31.57.2:22,hostfwd=tcp:127.0.0.1:{control_port}-172.31.57.2:2222','-device','virtio-net-device,netdev=other,mac=02:76:6c:64:00:12','-device','virtio-rng-device','-kernel',str(c/'uniLoader.bin')];save(c/'command.json',cmd)
             with (c/'console.txt').open('wb') as log:
                 proc=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
                 try:
@@ -63,7 +63,7 @@ def main():
                         time.sleep(1);r=ssh([],key,secret/'absent-known',p,'true');assert r.returncode!=0 and 'USB_SSH_READY' not in text;results[name]={'result':'PASS','server_refused_missing_authorization':True};continue
                     assert 'CPU_ONLINE=0-3' in text and 'CPU_PROCESSOR_RECORDS=4' in text
                     match=re.search(r'^ssh-ed25519 ([A-Za-z0-9+/=]+)(?: .*)?$',text,re.M);assert match,'Console host public key absent'
-                    known=secret/'known_hosts';known.write_text(f'[127.0.0.1]:{p} ssh-ed25519 {match[1]}\n')
+                    known=secret/'known_hosts';known.write_text(''.join(f'[127.0.0.1]:{number} ssh-ed25519 {match[1]}\n'for number in [p,other_port,control_port]))
                     # READY precedes exec by a few instructions; tolerate startup only.
                     deadline=time.monotonic()+10
                     while True:
@@ -77,8 +77,18 @@ def main():
                     badknown=secret/'wrong_known_hosts';pub=wrong.with_suffix('.pub').read_text().split();badknown.write_text(f'[127.0.0.1]:{p} {pub[0]} {pub[1]}\n');badhost=ssh([],key,badknown,p,'true');assert badhost.returncode!=0 and b'Host key verification failed' in badhost.stderr;observations['wrong_host_key_rejected']=True
                     pty=ssh(['-tt'],key,known,p,'tty; exit',hold_stdin=True);save(c/'PTY.json',{'returncode':pty.returncode,'stdout':pty.stdout.decode(errors='replace'),'stderr':pty.stderr.decode(errors='replace')});assert pty.returncode==0 and b'/dev/pts/' in pty.stdout,(pty.stdout,pty.stderr);observations['PTY']=pty.stdout.decode().strip()
                     data=os.urandom(65536);up=ssh([],key,known,p,'cat >/tmp/ssh-transfer; sha256sum /tmp/ssh-transfer',input=data);assert up.returncode==0 and up.stdout.split()[0].decode()==sha(data);down=ssh([],key,known,p,'cat /tmp/ssh-transfer');assert down.returncode==0 and down.stdout==data;observations['bidirectional_RAM_transfer']={'bytes':len(data),'sha256':sha(data)}
-                    applets=ssh([],key,known,p,'/bin/busybox --list');assert applets.returncode==0 and b'nc' in applets.stdout.splitlines(),'Required negative observer nc is unavailable'
-                    loop=ssh([],key,known,p,'timeout 3 /bin/busybox nc -w 2 172.31.57.2 22');assert loop.returncode in (1,124) and b'SSH-' not in loop.stdout and not any(x in loop.stderr.lower() for x in [b'not found',b'unrecognized option',b'invalid option',b'usage:']),(loop.returncode,loop.stdout,loop.stderr);observations['loopback_cannot_reach_device_bound_socket']=True
+                    # CI-only unbound server proves the second ingress and return
+                    # path, before attributing rejection to SO_BINDTODEVICE.
+                    start_control=ssh([],key,known,p,'/usr/sbin/dropbear -E -s -j -k -p 172.31.57.2:2222 -P /run/dropbear/ci-control.pid -r /run/dropbear/host_ed25519_key');assert start_control.returncode==0,start_control.stderr
+                    control=ssh([],key,known,control_port,"printf 'SECOND_INTERFACE_CONTROL_OK\\n'");assert control.returncode==0 and control.stdout==b'SECOND_INTERFACE_CONTROL_OK\n',(control.returncode,control.stdout,control.stderr)
+                    observations['second_ingress_unbound_positive_control']=True
+                    with socket.create_connection(('127.0.0.1',other_port),timeout=3) as probe:
+                        probe.settimeout(4)
+                        try:banner=probe.recv(512)
+                        except (TimeoutError,ConnectionResetError):banner=b''
+                    assert b'SSH-' not in banner,('Bound server accepted other ingress',banner)
+                    rejected=ssh([],key,known,other_port,'true');assert rejected.returncode!=0 and b'Host key verification failed' not in rejected.stderr
+                    observations['other_interface_rejected_before_authentication']=True
                     for _ in range(3):
                         again=ssh([],key,known,p,'cat /proc/sys/kernel/random/boot_id');assert again.returncode==0 and again.stdout.decode().strip()==boot_id
                     observations['independent_reconnects_same_boot']=3
