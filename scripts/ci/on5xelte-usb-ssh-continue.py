@@ -41,15 +41,25 @@ def main():
  if (out/'usb-ssh').exists():(out/'usb-ssh').rename(out/f'previous-usb-ssh-failure-{cache["run"]}')
  (out/'inherited-validation.json').write_text(json.dumps({'completed_kernel_and_SMP_gates':cache,'new_run':os.environ['GITHUB_RUN_ID'],'new_source':os.environ['GITHUB_SHA'],'not_repeated':['kernel compile','touched objects','eight passed SMP/framebuffer controls'],'remaining':['strict corrected binding examples','SSH PTY/transfers/reconnect/isolation/missing-key','three phone DT validations']},indent=2)+'\n')
  base=build/'baseline';(base/'kernel-input').mkdir(parents=True);(base/'qemu').mkdir();shutil.copyfile(out/'kernel-input/original-initramfs.cpio.gz',base/'kernel-input/initramfs.cpio.gz');shutil.copyfile(out/'baseline-loader.config',base/'loader.config');shutil.copyfile(out/'baseline-qemu-loader.config',base/'qemu/loader.config')
- linux=build/'linux';run(['git','init',str(linux)]);run(['git','-C',str(linux),'remote','add','origin','https://github.com/torvalds/linux.git']);run(['git','-C',str(linux),'fetch','--depth=1','origin','refs/tags/v7.4-rc5']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','FETCH_HEAD'],text=True).strip()=='c8cbaa094f4f7cc4e4d5a1e3ea7be5dfb362dcbb';run(['git','-C',str(linux),'checkout','--detach','FETCH_HEAD']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','HEAD'],text=True).strip()=='fe6ff8d5d675c01793b9f051d16055dd4aa75244'
- for patch in [ROOT/'experiments/on5xelte-smp-verbose/early-framebuffer.patch',e/'usb-cmu.patch',e/'buttons.patch',e/'pmic-irq-fault.patch',e/'binding-examples.patch']:
-  run(['git','-C',str(linux),'apply','--check','--whitespace=error-all',str(patch)]);run(['git','-C',str(linux),'apply',str(patch)])
- # This new patch may change binding examples only, never compiled sources.
- names=subprocess.check_output(['git','apply','--numstat',str(e/'binding-examples.patch')],text=True).splitlines();assert names and all(x.split('\t')[2].endswith('.yaml')for x in names)
- shutil.copyfile(e/'binding-examples.patch',out/'kernel-input/binding-examples.patch')
- schemas='clock/samsung,exynos7570-cmu.yaml:usb/samsung,exynos-dwc3.yaml:phy/samsung,usb3-drd-phy.yaml:soc/samsung/exynos-pmu.yaml:pinctrl/samsung,pinctrl.yaml:pinctrl/samsung,pinctrl-wakeup-interrupt.yaml:soc/samsung/samsung,exynos7570-speedy.yaml:regulator/samsung,s2mpu06-pmic.yaml'
- with (out/'kernel-input/corrected-binding-check.txt').open('wb') as f:run(['make','-C',str(linux),'ARCH=arm64','CROSS_COMPILE=aarch64-linux-gnu-','DT_SCHEMA_FILES='+schemas,'dt_binding_check'],stdout=f,stderr=subprocess.STDOUT)
- text=(out/'kernel-input/corrected-binding-check.txt').read_text();assert not any(t in text for t in ['Warning (','from schema $id:','Error:','error:']),text[-6000:]
- shutil.copyfile(linux/'Documentation/devicetree/bindings/processed-schema.json',out/'kernel-input/processed-schema.json')
+ schema=saved/'kernel-input/processed-schema.json'
+ if schema.exists() and (saved/'kernel-input/binding-examples.patch').read_bytes()==(e/'binding-examples.patch').read_bytes():
+  # Reuse the already-passed corrected schema gate. Only DT compiler headers
+  # and its checked schema database are needed; no Image or schema rerun.
+  linux=build/'dt-context';shutil.copytree(e/'dt-context',linux)
+  for row in json.loads((e/'dt-context-lock.json').read_text()):
+   path=linux/row['path'];data=str(path.readlink()).encode() if row['type']=='symlink' else path.read_bytes();assert sha(data)==row['sha256'],row['path']
+  target=linux/'Documentation/devicetree/bindings/processed-schema.json';target.parent.mkdir(parents=True);shutil.copyfile(schema,target)
+  (out/'inherited-binding-validation.json').write_text(json.dumps({'run':cache['run'],'artifact_digest':cache['artifact_digest'],'processed_schema_sha256':sha(schema.read_bytes()),'headers':'exact source-pinned standalone DT context; not a kernel source/build substitution'},indent=2)+'\n')
+ else:
+  linux=build/'linux';run(['git','init',str(linux)]);run(['git','-C',str(linux),'remote','add','origin','https://github.com/torvalds/linux.git']);run(['git','-C',str(linux),'fetch','--depth=1','origin','refs/tags/v7.4-rc5']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','FETCH_HEAD'],text=True).strip()=='c8cbaa094f4f7cc4e4d5a1e3ea7be5dfb362dcbb';run(['git','-C',str(linux),'checkout','--detach','FETCH_HEAD']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','HEAD'],text=True).strip()=='fe6ff8d5d675c01793b9f051d16055dd4aa75244'
+  for patch in [ROOT/'experiments/on5xelte-smp-verbose/early-framebuffer.patch',e/'usb-cmu.patch',e/'buttons.patch',e/'pmic-irq-fault.patch',e/'binding-examples.patch']:
+   run(['git','-C',str(linux),'apply','--check','--whitespace=error-all',str(patch)]);run(['git','-C',str(linux),'apply',str(patch)])
+  # This new patch may change binding examples only, never compiled sources.
+  names=subprocess.check_output(['git','apply','--numstat',str(e/'binding-examples.patch')],text=True).splitlines();assert names and all(x.split('\t')[2].endswith('.yaml')for x in names)
+  shutil.copyfile(e/'binding-examples.patch',out/'kernel-input/binding-examples.patch')
+  schemas='clock/samsung,exynos7570-cmu.yaml:usb/samsung,exynos-dwc3.yaml:phy/samsung,usb3-drd-phy.yaml:soc/samsung/exynos-pmu.yaml:pinctrl/samsung,pinctrl.yaml:pinctrl/samsung,pinctrl-wakeup-interrupt.yaml:soc/samsung/samsung,exynos7570-speedy.yaml:regulator/samsung,s2mpu06-pmic.yaml'
+  with (out/'kernel-input/corrected-binding-check.txt').open('wb') as f:run(['make','-C',str(linux),'ARCH=arm64','CROSS_COMPILE=aarch64-linux-gnu-','DT_SCHEMA_FILES='+schemas,'dt_binding_check'],stdout=f,stderr=subprocess.STDOUT)
+  text=(out/'kernel-input/corrected-binding-check.txt').read_text();assert not any(t in text for t in ['Warning (','from schema $id:','Error:','error:']),text[-6000:]
+  shutil.copyfile(linux/'Documentation/devicetree/bindings/processed-schema.json',out/'kernel-input/processed-schema.json')
  run(['python3','scripts/ci/on5xelte-usb-ssh-qemu.py','--out',str(out),'--base',str(base),'--linux',str(linux)])
 if __name__=='__main__':main()

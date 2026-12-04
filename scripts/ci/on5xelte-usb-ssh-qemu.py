@@ -30,7 +30,7 @@ def ssh(args,key,known,p,command='',**kw):
             proc.stdin.close();proc.stdout.close();proc.stderr.close()
     return subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15,**kw)
 def main():
-    a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--base',type=Path,required=True);a.add_argument('--linux',type=Path,required=True);x=a.parse_args();out=x.out.resolve();base=x.base.resolve();linux=x.linux.resolve();os.chdir(ROOT)
+    a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--base',type=Path,required=True);a.add_argument('--linux','--dt-context',dest='linux',type=Path,required=True);x=a.parse_args();out=x.out.resolve();base=x.base.resolve();linux=x.linux.resolve();os.chdir(ROOT)
     case=out/'usb-ssh';case.mkdir();cache=out/'apk';cache.mkdir(exist_ok=True)
     lock=json.loads((R.EXPERIMENT/'apk-lock.json').read_text())
     for row in lock['packages']:
@@ -79,8 +79,16 @@ def main():
                     data=os.urandom(65536);up=ssh([],key,known,p,'cat >/tmp/ssh-transfer; sha256sum /tmp/ssh-transfer',input=data);assert up.returncode==0 and up.stdout.split()[0].decode()==sha(data);down=ssh([],key,known,p,'cat /tmp/ssh-transfer');assert down.returncode==0 and down.stdout==data;observations['bidirectional_RAM_transfer']={'bytes':len(data),'sha256':sha(data)}
                     # CI-only unbound server proves the second ingress and return
                     # path, before attributing rejection to SO_BINDTODEVICE.
-                    start_control=ssh([],key,known,p,'/usr/sbin/dropbear -E -s -j -k -p 172.31.57.2:2222 -P /run/dropbear/ci-control.pid -r /run/dropbear/host_ed25519_key');assert start_control.returncode==0,start_control.stderr
-                    control=ssh([],key,known,control_port,"printf 'SECOND_INTERFACE_CONTROL_OK\\n'");assert control.returncode==0 and control.stdout==b'SECOND_INTERFACE_CONTROL_OK\n',(control.returncode,control.stdout,control.stderr)
+                    before_count=ssh([],key,known,p,'cat /sys/class/net/ciother0/statistics/rx_packets');assert before_count.returncode==0
+                    start_control=ssh([],key,known,p,'/usr/sbin/dropbear -F -E -s -j -k -p 172.31.57.2:2222 -r /run/dropbear/host_ed25519_key </dev/null >/run/dropbear/ci-control.log 2>&1 & echo $! >/run/dropbear/ci-control.pid');assert start_control.returncode==0,start_control.stderr
+                    deadline=time.monotonic()+10
+                    while True:
+                        control=ssh([],key,known,control_port,"printf 'SECOND_INTERFACE_CONTROL_OK\\n'; printf 'PEER=%s\\n' \"$SSH_CONNECTION\"")
+                        if control.returncode==0:break
+                        assert time.monotonic()<deadline,(control.returncode,control.stdout,control.stderr)
+                        time.sleep(.2)
+                    lines=control.stdout.decode().splitlines();assert lines[0]=='SECOND_INTERFACE_CONTROL_OK' and lines[1].startswith('PEER=172.31.58.1 ') and lines[1].endswith(' 172.31.57.2 2222'),lines
+                    after_count=ssh([],key,known,p,'cat /sys/class/net/ciother0/statistics/rx_packets');assert after_count.returncode==0 and int(after_count.stdout)>int(before_count.stdout)
                     observations['second_ingress_unbound_positive_control']=True
                     with socket.create_connection(('127.0.0.1',other_port),timeout=3) as probe:
                         probe.settimeout(4)

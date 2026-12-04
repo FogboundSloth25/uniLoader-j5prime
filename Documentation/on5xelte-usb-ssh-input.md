@@ -144,3 +144,10 @@ its own source subnet/return route, and a CI-only **unbound** server as positive
 reachability control. Only after that server authenticates through the second
 link may rejection of the device-bound server qualify isolation. No second
 server or second physical interface is started by the phone image.
+
+The corrected schema database from47360517848 is also retained and reused
+when its binding patch matches. The standalone DT context contains only seven
+source-hashed public header records, including the original input-header
+symlink; it is not a substitute kernel build. The second-link control checks
+its peer source address and that link's RX counter before interpreting a
+negative probe. Only changed network-fixture/rootfs behavior is re-exercised.

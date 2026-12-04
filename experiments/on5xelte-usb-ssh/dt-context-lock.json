@@ -1,0 +1,44 @@
+[
+  {
+    "path": "include/dt-bindings/gpio/gpio.h",
+    "type": "file",
+    "sha256": "5423b3866877ead0920ec978b5b072f06087443033a72445b39faed8f288ddc1",
+    "source": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244/include/dt-bindings/gpio/gpio.h"
+  },
+  {
+    "path": "include/dt-bindings/input/input.h",
+    "type": "file",
+    "sha256": "2f7ae2ec64f1b033e9c3d34d9128c0851f86cfffa010a890b46ac49aae4f17ea",
+    "source": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244/include/dt-bindings/input/input.h"
+  },
+  {
+    "path": "include/dt-bindings/input/linux-event-codes.h",
+    "type": "symlink",
+    "sha256": "7a4b0eb4821228c164381b743ae67442fad85651359c2470eda69e5aedd398ad",
+    "source": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244/include/dt-bindings/input/linux-event-codes.h"
+  },
+  {
+    "path": "include/uapi/linux/input-event-codes.h",
+    "type": "file",
+    "sha256": "c51a642306313045e83b853c729902eadf50856c3af5e260bbfc762e54e798ae",
+    "source": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244/include/uapi/linux/input-event-codes.h"
+  },
+  {
+    "path": "include/dt-bindings/interrupt-controller/arm-gic.h",
+    "type": "file",
+    "sha256": "80dc56e8aa61b3681ee42fb0bfd34bf35ea2578ac6d82f1fa972b963667e8ff7",
+    "source": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244/include/dt-bindings/interrupt-controller/arm-gic.h"
+  },
+  {
+    "path": "include/dt-bindings/interrupt-controller/irq.h",
+    "type": "file",
+    "sha256": "392400a309a54ea5b1a2ac2e52773d3ab68e07323109b9aed88a69fedc74e082",
+    "source": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244/include/dt-bindings/interrupt-controller/irq.h"
+  },
+  {
+    "path": "include/dt-bindings/clock/samsung,exynos7570-cmu.h",
+    "type": "file",
+    "sha256": "e384219316b2526ca1c4b477608f4af94b22e3987e9ca880e1cf1a95d4f3e18d",
+    "source": "manoedinata/linux@99365ca3536e0849b7e4b99bfff2ac0a723706e7/include/dt-bindings/clock/samsung,exynos7570-cmu.h"
+  }
+]

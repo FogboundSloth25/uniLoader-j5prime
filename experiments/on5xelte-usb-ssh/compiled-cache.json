@@ -1,11 +1,18 @@
 {
-  "run": 47354265437,
-  "source_commit": "8f8ec98586616dc00132200321a23ad44bb3fa5a",
-  "artifact_id": 15851846500,
-  "artifact_bytes": 111133392,
-  "artifact_digest": "sha256:2b9bce33d690888a139e94e3978a444a137499aba173c80a91f849abe0832d50",
+  "run": 47360517848,
+  "source_commit": "1e57e246fee1fb07474856fc22a0473dd6f92f40",
+  "artifact_id": 15854326646,
+  "artifact_bytes": 119540151,
+  "artifact_digest": "sha256:dae78edd14443060395522ec87add7bc5d86ad31c96291e994e7bf34258d759c",
   "ZIP_CRC": "PASS",
   "partial_inventory_verified": 16061,
-  "inventory_scope": "Completed kernel/SMP gates; failed SSH files additionally anchored by ZIP digest",
-  "Image_sha256": "4c5402021ee05c254e6e70ae8bf973e43156ccb2d9358fa4b4be0a7c14faecbe"
+  "inventory_scope": "Original kernel/SMP inventory; complete newer ZIP digest additionally anchors corrected schemas and runtime evidence",
+  "Image_sha256": "4c5402021ee05c254e6e70ae8bf973e43156ccb2d9358fa4b4be0a7c14faecbe",
+  "kernel_build_run": 47354265437,
+  "kernel_build_source_commit": "8f8ec98586616dc00132200321a23ad44bb3fa5a",
+  "additional_completed_gates": [
+    "strict corrected binding examples",
+    "PTY",
+    "64KiB bidirectional transfer"
+  ]
 }
