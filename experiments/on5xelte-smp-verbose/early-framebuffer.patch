@@ -1,8 +1,8 @@
 diff --git a/drivers/video/console/Kconfig b/drivers/video/console/Kconfig
-index 9f81af3..0ff185b 100644
+index 9f81af3..33bb028 100644
 --- a/drivers/video/console/Kconfig
 +++ b/drivers/video/console/Kconfig
-@@ -134,5 +134,17 @@ config STI_CONSOLE
+@@ -134,5 +134,16 @@ config STI_CONSOLE
  	  machines.  Say Y here to build support for it into your kernel.
  	  The alternative is to use your primary serial port as a console.
  
@@ -10,7 +10,6 @@ index 9f81af3..0ff185b 100644
 + bool "Verified on5xelte non-EFI firmware framebuffer early console"
 + depends on ARM64 && OF_EARLY_FLATTREE && FB_SIMPLE=y
 + depends on FRAMEBUFFER_CONSOLE && FONT_8x16 && SERIAL_EARLYCON && PRINTK
-+ select FONT_SUPPORT
 + select ARCH_USE_MEMREMAP_PROT
 + help
 +   Optional earlycon=on5xeltefb for the verified no-map ARGB8888
