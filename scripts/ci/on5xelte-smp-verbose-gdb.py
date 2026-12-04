@@ -17,7 +17,7 @@ def reg(name):
     names=[name,name.lower()]+(['SCTLR','sctlr'] if name=='SCTLR_EL1' else [])
     for n in names:
         try:
-            value=int(gdb.parse_and_eval('$'+n));REGISTER_NAMES[name]=n;return value
+            value=int(gdb.parse_and_eval('$'+n))&((1<<64)-1);REGISTER_NAMES[name]=n;return value
         except Exception as e:errors.append(str(e))
     raise RuntimeError('Required CPU register unavailable '+name+str(errors))
 
@@ -38,6 +38,7 @@ class Snapshot(gdb.Command):
         stage=arg.strip();out=CASE/stage;out.mkdir()
         physical(out/'framebuffer.bin',0x67000000,0x384000)
         regs={k:reg(k) for k in ['PC','TTBR0_EL1','TTBR1_EL1','TCR_EL1','MAIR_EL1','SCTLR_EL1']}
+        (out/'registers.json').write_text(json.dumps({k:hex(v) for k,v in regs.items()},indent=2)+'\n')
         assert regs['SCTLR_EL1']&0x1005==0x1005
         assert not regs['TCR_EL1']&(1<<59),'C53 must use non-LPA2 walk'
         va_bits=64-((regs['TCR_EL1']>>16)&63)
@@ -48,7 +49,7 @@ class Snapshot(gdb.Command):
         def table(pa):
             assert pa%4096==0 and 0x40000000<=pa<0xc0000000
             if pa not in tables:
-                assert len(tables)<512,'Unbounded/cyclic page table tree'
+                assert len(tables)<4096,'Page-table snapshot exceeded bounded16MiB budget'
                 tables[pa]=struct.unpack('<512Q',physical(td/(hex(pa)+'.bin'),pa,4096))
             return tables[pa]
         def walk(pa,lev,prefix,ancestors):
@@ -60,7 +61,11 @@ class Snapshot(gdb.Command):
                 if lev<3 and d&3==3:walk(d&mask,lev+1,va,ancestors|{pa})
                 else:
                     assert lev in [1,2,3]
-                    leaves.append((va,(d&mask)&~(span-1),span,d))
+                    pa_leaf=(d&mask)&~(span-1)
+                    # Traverse every table/leaf, retaining just the framebuffer
+                    # leaves needed by alias and old-VA teardown assertions.
+                    if pa_leaf<0x67708000 and pa_leaf+span>0x67000000:
+                        leaves.append((va,pa_leaf,span,d))
         walk(root,level,0,set())
         def lookup(va):
             va &= (1<<va_bits)-1
