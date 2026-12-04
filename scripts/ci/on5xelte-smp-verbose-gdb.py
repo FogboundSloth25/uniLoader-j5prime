@@ -21,7 +21,9 @@ def pointer(name):
     return int(gdb.parse_and_eval('*(unsigned long *)'+hex(SYMS[name])))
 
 def physical(path,pa,size):
-    gdb.execute('monitor pmemsave '+hex(pa)+' '+hex(size)+' '+str(path),to_string=True)
+    reply=gdb.execute('monitor pmemsave '+hex(pa)+' '+hex(size)+' '+json.dumps(str(path)),to_string=True)
+    with (CASE/'hmp-memory-dumps.txt').open('a') as log:log.write(str(path)+'\n'+reply+'\n')
+    assert path.is_file(),'QEMU physical dump absent: '+reply
     b=path.read_bytes()
     assert len(b)==size
     return b
