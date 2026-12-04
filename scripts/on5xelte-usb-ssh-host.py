@@ -10,7 +10,7 @@ NETWORK=ipaddress.ip_network('172.31.57.0/30');HOST='172.31.57.1';PHONE='172.31.
 def run(a,**kw):return subprocess.run(a,check=True,**kw)
 def capture(a):return subprocess.check_output(a,text=True)
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--usb-path',default='1-7');p.add_argument('--client-key',type=Path,required=True);p.add_argument('--state-dir',type=Path,required=True);p.add_argument('--configure',action='store_true');a=p.parse_args();assert re.fullmatch(r'\d+-\d+(?:\.\d+)*',a.usb_path);key=a.client_key.resolve();assert key.is_file() and key.stat().st_mode&0o077==0,'Client private key must be local and mode0600';state=a.state_dir.resolve();state.mkdir(parents=True,exist_ok=True);state.chmod(0o700)
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--usb-path',default='1-7');p.add_argument('--client-key',type=Path,required=True);p.add_argument('--state-dir',type=Path,required=True);p.add_argument('--configure',action='store_true');p.add_argument('--network-manager',action='store_true',help='Use temporary active-device NetworkManager address changes');p.add_argument('--preserve-existing-ipv4',action='store_true',help='Retain existing nonoverlapping phone-interface IPv4 addresses');a=p.parse_args();assert re.fullmatch(r'\d+-\d+(?:\.\d+)*',a.usb_path);key=a.client_key.resolve();assert key.is_file() and key.stat().st_mode&0o077==0,'Client private key must be local and mode0600';state=a.state_dir.resolve();state.mkdir(parents=True,exist_ok=True);state.chmod(0o700)
  usb=Path('/sys/bus/usb/devices')/a.usb_path;assert usb.exists(),'Expected physical USB port is absent'
  def read(n):return (usb/n).read_text().strip()
  assert read('idVendor')=='1d6b' and read('idProduct')=='0104','Not the candidate ECM gadget'
@@ -36,14 +36,41 @@ def main():
   if ipaddress.ip_network(dst,strict=False).overlaps(NETWORK):raise RuntimeError('Phone subnet overlaps an existing route: '+json.dumps(route))
  before=json.loads(capture(['ip','-j','address','show','dev',iface]));addresses=before[0].get('addr_info',[])
  for addr in addresses:
-  if addr['family']=='inet' and addr['local']!=HOST:assert ipaddress.ip_address(addr['local']).is_link_local,'Existing unrelated IPv4 address on phone interface'
+  if addr['family']!='inet':continue
+  if addr['local']==HOST:
+   assert addr['prefixlen']==30,'Test host address has conflicting prefix'
+  elif not ipaddress.ip_address(addr['local']).is_link_local:
+   existing=ipaddress.ip_network(addr['local']+'/'+str(addr['prefixlen']),strict=False)
+   assert a.preserve_existing_ipv4 and not existing.overlaps(NETWORK),'Existing unrelated IPv4 address; explicit disjoint-address preservation required'
  already=any(x['family']=='inet' and x['local']==HOST and x['prefixlen']==30 for x in addresses)
  if a.configure:
-  prefix=[] if os.geteuid()==0 else ['sudo','-n']
-  guard();run(prefix+['ip','link','set','dev',iface,'up'])
-  if not already:run(prefix+['ip','address','add',HOST+'/30','dev',iface])
+  snapshot=state/'interface-before.json'
+  if not snapshot.exists():
+   snapshot.write_text(json.dumps({'USB_session':identity,'physical_USB_path':a.usb_path,'address_state':before,'routes':routes,'preserve_existing_ipv4':a.preserve_existing_ipv4},indent=2)+'\n');snapshot.chmod(0o600)
+  if a.network_manager:
+   assert 'UP' in before[0]['flags'],'NetworkManager device must already be active'
+   permissions=capture(['nmcli','-t','general','permissions'])
+   assert 'org.freedesktop.NetworkManager.network-control:yes' in permissions,'NetworkManager network-control permission absent'
+   if not already:
+    guard();run(['nmcli','device','modify',iface,'+ipv4.addresses',HOST+'/30'])
+  else:
+   prefix=[] if os.geteuid()==0 else ['sudo','-n']
+   if 'UP' not in before[0]['flags']:
+    guard();run(prefix+['ip','link','set','dev',iface,'up'])
+   if not already:
+    guard();run(prefix+['ip','address','add',HOST+'/30','dev',iface])
  elif not already:raise RuntimeError('Phone-only address not configured; use --configure')
- guard();route=json.loads(capture(['ip','-4','-j','route','get',PHONE,'from',HOST]));assert len(route)==1 and route[0]['dev']==iface and route[0].get('gateway') is None,'Route is not direct to the phone'
+ # Active-device NM changes are asynchronous. Observe address and route before
+ # SSH; never retry the write merely because immediate route lookup fails.
+ deadline=time.monotonic()+10
+ while True:
+  guard();current=json.loads(capture(['ip','-j','address','show','dev',iface]))
+  present=any(x['family']=='inet' and x['local']==HOST and x['prefixlen']==30 for x in current[0].get('addr_info',[]))
+  probe=subprocess.run(['ip','-4','-j','route','get',PHONE,'from',HOST],capture_output=True,text=True)
+  route=json.loads(probe.stdout) if probe.returncode==0 else []
+  if present and len(route)==1 and route[0]['dev']==iface and route[0].get('gateway') is None:break
+  assert time.monotonic()<deadline,'Address/route is not direct to the phone'
+  time.sleep(.2)
  known=state/'known_hosts';known.write_text('validloader-usb-'+a.usb_path+' ssh-ed25519 '+public+'\n');known.chmod(0o600)
  ssh=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=5','-o','IdentityAgent=none','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(known),'-o','GlobalKnownHostsFile=/dev/null','-o','HostKeyAlias=validloader-usb-'+a.usb_path,'-i',str(key),'-b',HOST,'root@'+PHONE]
  command="set -e; printf 'USB_SSH_AUTHENTICATED\\n'; uname -a; cat /proc/sys/kernel/random/boot_id; printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online; printf 'CPU_RECORDS='; grep -c '^processor' /proc/cpuinfo; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; cat /proc/bus/input/devices"

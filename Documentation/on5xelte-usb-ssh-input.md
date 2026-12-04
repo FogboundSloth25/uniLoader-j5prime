@@ -188,3 +188,28 @@ literal and invalid templates, while a /dev/full shell test verifies the
 attribute-specific failure path. Neither test emulates configfs or USB hardware.
 The virtio SSH fixture remains an explicit physical USB substitution. A new
 ECM enumeration, traffic and SSH test on the handset is still required.
+
+## First physical ECM SSH acceptance: b98882b
+
+On December4,2026 the USB-only image from successful CI47391727264 was
+uploaded to BOOT once after matching TWRP/current BOOT and a fresh exact PIT
+check. The handset enumerated1d6b:0104 on its established physical connector.
+The real gadget reported UDC13600000.usb configured and ifname vldusb0.
+The runtime script hash matched the packaged source. Real key-authenticated
+SSH, PTY,64KiB transfers in both directions and three independent reconnects
+with one boot UUID passed; CPU_ONLINE=0-3 and four processor records remained.
+No panic/Oops/BUG/WARNING:CPU signature was observed in captured kernel logs.
+This does not qualify input, suspend, USB role switching or rail ownership.
+The vbus/vbus-boost dummy-supply warnings remain an explicit limitation.
+
+Host NetworkManager auto-applied an existing pmOS USB profile with a separate
+172.16.42.2/16 address. Keep it: optional --preserve-existing-ipv4 allows only
+nonoverlapping preexisting addresses. --configure --network-manager uses a
+**temporary active-device** address addition instead of sudo and retains the
+original profile. Save original interface/routes before changing anything and
+observe asynchronous address/route application before SSH; never repeat a
+write because an immediate route lookup races NetworkManager. No default
+route, DNS, VPN rule, NAT, forwarding or persistent connection profile changes
+are required. Phone-only /30 configuration remains scoped to the qualified
+USB interface. Return to recovery and post-flash raw BOOT readback are still
+pending; Linux is intentionally left running with SSH available.
