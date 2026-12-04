@@ -93,7 +93,7 @@ def observe(loader, case, enabled, QMP):
                         if enabled:
                             assert bounds[2]<=8*len('VALIDLOADER FRAMEBUFFER HANDOFF VERIFIED') and bounds[3]<=16,'Changes outside the expected single line'
                         png(case/'framebuffer.png',new)
-                        result={'result':'PASS','consumer_enabled':enabled,'before_tty_sha256':sha(old),'after_tty_sha256':sha(new),'changed_bytes':sum(a!=b for a,b in zip(old,new)),'changed_pixel_bounds':bounds,'snapshot_before_original_init':True,'actual_Alpine_init':False,'boundary':'QEMU RAM/software/PL011 only; Samsung DECON/panel/TrustZone not emulated'}
+                        result={'result':'PASS','expected_framebuffer_bound':enabled,'before_tty_sha256':sha(old),'after_tty_sha256':sha(new),'changed_bytes':sum(a!=b for a,b in zip(old,new)),'changed_pixel_bounds':bounds,'snapshot_before_original_init':True,'actual_Alpine_init':False,'boundary':'QEMU RAM/software/PL011 only; Samsung DECON/panel/TrustZone not emulated'}
                         captured=True;qmp.call('cont');proc.stdin.write(b'CONTINUE\n');proc.stdin.flush()
                     if captured and 'FB_AUDIT_RUNTIME_PASS' in text and 'ON5XELTE ALPINE INIT REACHED' in text and 'Alpine release: 3.24.4' in text:
                         result['actual_Alpine_init']=True
@@ -128,14 +128,17 @@ def main():
     (OUT/'probe-disabled-Image').write_bytes(control);(OUT/'audit-initramfs.cpio.gz').write_bytes(initramfs)
     spec=importlib.util.spec_from_file_location('mmu_qmp',ROOT/'scripts/ci/on5xelte-mmu-on-stamp-qemu.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     results={}
-    for enabled in [False,True]:
-        name='enabled' if enabled else 'disabled';case=OUT/name;case.mkdir()
+    for name,enabled,translate in [('disabled',False,True),('untranslated',False,False),('enabled',True,True)]:
+        consumer=name!='disabled'
+        case=OUT/name;case.mkdir()
         dt=(BASE/'qemu/virt.dts').read_text()
         # Match phone framebuffer values/extent; encode size with the generic root two-cell convention.
         dt=dt.replace('/memreserve/ 0x67000000 0x384000;','')
         args=f'console=tty0 console=ttyAMA0,115200 rdinit=/audit-init maxcpus=1 loglevel=8 ignore_loglevel panic=0 fb_audit={name}'
         dt,count=re.subn(r'bootargs = "[^"]*";',f'bootargs = "{args}";',dt);assert count==1
-        dt += '\n/ { reserved-memory { #address-cells = <2>; #size-cells = <2>; ranges; framebuffer@67000000 { reg = <0 0x67000000 0 0x708000>; no-map; }; }; chosen { #address-cells = <2>; #size-cells = <2>; framebuffer@67000000 { compatible = "simple-framebuffer"; reg = <0 0x67000000 0 0x384000>; width = <720>; height = <1280>; stride = <2880>; format = "a8r8g8b8"; status = "'+('okay' if enabled else 'disabled')+'"; }; }; };\n'
+        dt += '\n/ { reserved-memory { #address-cells = <2>; #size-cells = <2>; ranges; framebuffer@67000000 { reg = <0 0x67000000 0 0x708000>; no-map; }; }; chosen { #address-cells = <2>; #size-cells = <2>; framebuffer@67000000 { compatible = "simple-framebuffer"; reg = <0 0x67000000 0 0x384000>; width = <720>; height = <1280>; stride = <2880>; format = "a8r8g8b8"; status = "'+('okay' if consumer else 'disabled')+'"; }; }; };\n'
+        if translate:
+            dt=dt.replace('chosen { #address-cells = <2>; #size-cells = <2>;', 'chosen { #address-cells = <2>; #size-cells = <2>; ranges;',1)
         (case/'fixture.dts').write_text(dt)
         run(['dtc','-I','dts','-O','dtb','-o',str(case/'fixture.dtb'),str(case/'fixture.dts')])
         run(['make','ARCH=aarch64','CROSS_COMPILE=aarch64-linux-gnu-','clean'])
@@ -153,6 +156,13 @@ def main():
             at=symbols[k]-0x47000000;assert raw[at:at+len(b)]==b;embedded[k]={'sha256':sha(b),'bytes':len(b),'offset':at}
         save_json(case/'identity.json',{'actual_entry':'validloader raw, not Linux directly','loader_sha256':sha(raw),'embedded_payloads':embedded,'substitutions':['QEMU virt board/GICv2/PL011/PSCI/RAM','probe branch NOP','same-geometry framebuffer DT plus generic board','added audit-init observer before original /init']})
         results[name]=observe(loader,case,enabled,module.QMP)
+        text=(case/'console.txt').read_text()
+        if name=='untranslated':
+            assert 'No memory resource' in text and 'failed with error -22' in text
+        else:
+            assert 'No memory resource' not in text
+        results[name].update(DT_consumer_enabled=consumer,chosen_identity_ranges=translate)
+        save_json(case/'result.json',results[name])
     save_json(OUT/'result.json',{'result':'PASS','baseline_kernel_commit':manifest['kernel_input']['kernel_commit'],'baseline_loader_commit':BASE_COMMIT,'kernel_rebuild':False,'phone_write':False,'control_Image_sha256':sha(control),'original_Image_sha256':sha(image),'single_instruction_change':{'offset':hex(site),'old':layout['branch_word'],'new':'0xd503201f'},'cases':results,'utc':datetime.datetime.now(datetime.timezone.utc).isoformat()})
     (OUT/'SHA256SUMS').write_text(''.join(f'{sha(p.read_bytes())}  {p.relative_to(OUT)}\n' for p in sorted(OUT.rglob('*')) if p.is_file() and p.name!='SHA256SUMS'))
 
