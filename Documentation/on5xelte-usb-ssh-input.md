@@ -115,3 +115,23 @@ sibling PMIC or label a nominal PLL calculation as measured CPU execution rate.
 Even divider-only changes affect bus/debug/counter descendants and lack safe
 ratio/ownership proof. Preserve firmware rates until the real clock, shared
 rail votes and calibrated thermal/protection path are implemented and qualified.
+
+## Continuation after the first runtime failure
+
+CI47354265437 at8f8ec985 compiled the touched objects and Image and passed all
+eight inherited controls. Verified artifact15851846500 is111133392bytes,
+SHA2562b9bce33d690888a139e94e3978a444a137499aba173c80a91f849abe0832d50;
+its Image is4c5402021ee05c254e6e70ae8bf973e43156ccb2d9358fa4b4be0a7c14faecbe.
+The first SSH fixture passed authentication/negative-auth checks and then failed
+PTY output. The continuation holds its PTY input open instead of inheriting CI
+EOF, retaining the same required /dev/pts assertion. This is a falsifiable test
+stimulus repair, not yet a claim that PTY works.
+
+Binding examples also contained genuine diagnostics despite make returning0:
+the PMIC example had wrong parent address cells, and the SPEEDY example carried
+an unrelated regulator child with no IRQ. A separate YAML-only patch corrects
+the examples; diagnostics now fail closed. No compiled C/header/Kconfig changed.
+The default continuation verifies the pinned ZIP/Image/config/patches and source
+boundaries, inherits completed compile/eight-control gates, and runs the
+remaining binding/SSH/phone-DT stages. Dispatch fresh_kernel=true only when the
+compiled inputs change. Full raw inputs and the first failed logs remain retained.

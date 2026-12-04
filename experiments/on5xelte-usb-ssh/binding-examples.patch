@@ -1,0 +1,44 @@
+diff --git a/Documentation/devicetree/bindings/regulator/samsung,s2mpu06-pmic.yaml b/Documentation/devicetree/bindings/regulator/samsung,s2mpu06-pmic.yaml
+--- a/Documentation/devicetree/bindings/regulator/samsung,s2mpu06-pmic.yaml
++++ b/Documentation/devicetree/bindings/regulator/samsung,s2mpu06-pmic.yaml
+@@ -34,8 +34,13 @@
+ examples:
+   - |
+     #include <dt-bindings/interrupt-controller/irq.h>
+-    pmic@0 {
+-        compatible = "samsung,s2mpu06-pmic";
+-        reg = <0>;
+-        interrupts = <5 IRQ_TYPE_LEVEL_LOW>;
++    bus {
++        #address-cells = <1>;
++        #size-cells = <0>;
++        pmic@0 {
++            compatible = "samsung,s2mpu06-pmic";
++            reg = <0>;
++            interrupt-parent = <&gpio>;
++            interrupts = <5 IRQ_TYPE_LEVEL_LOW>;
++        };
+     };
+diff --git a/Documentation/devicetree/bindings/soc/samsung/samsung,exynos7570-speedy.yaml b/Documentation/devicetree/bindings/soc/samsung/samsung,exynos7570-speedy.yaml
+--- a/Documentation/devicetree/bindings/soc/samsung/samsung,exynos7570-speedy.yaml
++++ b/Documentation/devicetree/bindings/soc/samsung/samsung,exynos7570-speedy.yaml
+@@ -72,19 +72,5 @@
+                  <&cmu_mif CLK_GOUT_MIF_SPEEDY_CLK>;
+         clock-names = "pclk", "clk";
+         samsung,always-interrupt-high;
+-        #address-cells = <1>;
+-        #size-cells = <0>;
+ 
+-        pmic@0 {
+-            compatible = "samsung,s2mpu06-pmic";
+-            reg = <0>;
+-
+-            regulators {
+-                LDO1 {
+-                    regulator-name = "vdd_ldo1";
+-                    regulator-min-microvolt = <500000>;
+-                    regulator-max-microvolt = <1300000>;
+-                };
+-            };
+-        };
+     };

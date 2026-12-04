@@ -17,7 +17,7 @@ def main():
  manifest=json.loads((stage/'manifest.json').read_text());assert manifest['target']=='SM-G570F/on5xelte' and manifest['purpose']=='linux-usb-ssh-ecm-v1' and manifest['network_or_SSH'] is True and manifest['authorization_present'] is False
  assert manifest['qemu_usb_ssh'].startswith('PASS:') and manifest['qemu_smp_verbose'].startswith('PASS:') and not manifest['kernel_input']['block_storage_support']
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip();assert commit==manifest['loader_commit'],'Checkout must match tested CI source'
- for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch']:
+ for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch']:
   assert (ci/'kernel-input'/name).read_bytes()==(R.EXPERIMENT/name).read_bytes(),'Kernel source changed: '+name
  for source in ['usb-ssh-init','validloader-usb-ssh']:
   _,_,entries=R.records((stage/'kernel-input/initramfs.cpio.gz').read_bytes());name='usb-ssh-init' if source=='usb-ssh-init' else 'usr/sbin/validloader-usb-ssh';assert entries[name]['data']==(R.EXPERIMENT/source).read_bytes()
