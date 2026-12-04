@@ -46,14 +46,14 @@ def main():
  guard();route=json.loads(capture(['ip','-4','-j','route','get',PHONE,'from',HOST]));assert len(route)==1 and route[0]['dev']==iface and route[0].get('gateway') is None,'Route is not direct to the phone'
  known=state/'known_hosts';known.write_text('validloader-usb-'+a.usb_path+' ssh-ed25519 '+public+'\n');known.chmod(0o600)
  ssh=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=5','-o','IdentityAgent=none','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(known),'-o','GlobalKnownHostsFile=/dev/null','-o','HostKeyAlias=validloader-usb-'+a.usb_path,'-i',str(key),'-b',HOST,'root@'+PHONE]
- command="printf 'USB_SSH_AUTHENTICATED\\n'; uname -a; cat /proc/sys/kernel/random/boot_id; printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online; printf 'CPU_RECORDS='; grep -c '^processor' /proc/cpuinfo; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; cat /proc/bus/input/devices"
+ command="set -e; printf 'USB_SSH_AUTHENTICATED\\n'; uname -a; cat /proc/sys/kernel/random/boot_id; printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online; printf 'CPU_RECORDS='; grep -c '^processor' /proc/cpuinfo; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; cat /proc/bus/input/devices"
  deadline=time.monotonic()+15
  while True:
   guard();r=subprocess.run(ssh+[command],capture_output=True,timeout=20)
   if r.returncode==0:break
   if time.monotonic()>=deadline:raise RuntimeError('SSH failed: '+r.stderr.decode(errors='replace'))
   time.sleep(.3)
- guard();assert r.stdout.startswith(b'USB_SSH_AUTHENTICATED\n');assert b'CPU_ONLINE=0-3' in r.stdout and b'CPU_RECORDS=4' in r.stdout
+ guard();assert r.stdout.startswith(b'USB_SSH_AUTHENTICATED\n');assert re.fullmatch(rb'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',r.stdout.splitlines()[2]),'Kernel boot UUID absent';assert b'CPU_ONLINE=0-3' in r.stdout and b'CPU_RECORDS=4' in r.stdout
  (state/'runtime.txt').write_bytes(r.stdout);(state/'runtime.txt').chmod(0o600)
  data=os.urandom(65536);upload=run(ssh+['cat >/tmp/validloader-usb-transfer; sha256sum /tmp/validloader-usb-transfer'],input=data,capture_output=True,timeout=20);assert upload.stdout.split()[0].decode()==hashlib.sha256(data).hexdigest();download=run(ssh+['cat /tmp/validloader-usb-transfer'],capture_output=True,timeout=20);assert download.stdout==data;guard()
  report={'result':'PASS','physical_USB_path':a.usb_path,'busnum':identity[0],'devnum':identity[1],'netdev':iface,'ifindex':ifindex,'host_public_key_sha256':'SHA256:'+base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip('='),'host_key_trust':'public key from candidate descriptor on independently identified physical USB port; strict SSH verification','authenticated':True,'bidirectional_RAM_bytes':65536,'bidirectional_RAM_sha256':hashlib.sha256(data).hexdigest(),'host_address_added':a.configure and not already,'scope':'Phone /30 only; no default route DNS NAT forwarding or global SSH trust changed','SSH_command':ssh}

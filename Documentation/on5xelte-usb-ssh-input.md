@@ -159,3 +159,10 @@ address/size cells, reg/ranges translating to0x13600000, and dwc3 driver. The
 compiled config has OF_KOBJ=y. Offline fixtures derived from the compiled phone
 DT exercise both names and reject wrong addresses, types, drivers and ambiguous
 controllers. This validates identification software, not physical USB operation.
+
+The minimal baseline had SYSCTL disabled, so /proc/sys/kernel/random/boot_id
+was absent. SYSCTL is now explicitly required. Initial SSH commands fail on a
+missing UUID, validate its format, and record every reconnect outcome before
+asserting the same kernel boot UUID. Configuration changes require a fresh
+Image and all loader/SMP controls; use the workflow fresh_kernel input or an
+explicit [fresh-kernel] commit marker. Runtime-only changes retain cache mode.

@@ -67,10 +67,10 @@ def main():
                     # READY precedes exec by a few instructions; tolerate startup only.
                     deadline=time.monotonic()+10
                     while True:
-                        r=ssh([],key,known,p,"printf 'SSH_AUTHENTICATED\\n'; cat /proc/sys/kernel/random/boot_id; cat /sys/devices/system/cpu/online")
+                        r=ssh([],key,known,p,"set -e; printf 'SSH_AUTHENTICATED\\n'; cat /proc/sys/kernel/random/boot_id; cat /sys/devices/system/cpu/online")
                         if r.returncode==0:break
                         assert time.monotonic()<deadline,r.stderr.decode(errors='replace');time.sleep(.2)
-                    assert r.stdout.startswith(b'SSH_AUTHENTICATED\n') and r.stdout.rstrip().endswith(b'0-3');boot_id=r.stdout.decode().splitlines()[1]
+                    save(c/'authenticated.json',{'returncode':r.returncode,'stdout':r.stdout.decode(errors='replace'),'stderr':r.stderr.decode(errors='replace')});lines=r.stdout.decode().splitlines();assert len(lines)==3 and lines[0]=='SSH_AUTHENTICATED' and lines[2]=='0-3' and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',lines[1]),(r.stdout,r.stderr);boot_id=lines[1]
                     observations={'authenticated':r.stdout.decode(),'server_public_key_sha256':sha(('ssh-ed25519 '+match[1]+'\n').encode())}
                     bad=ssh([],wrong,known,p,'true');assert bad.returncode!=0 and b'Permission denied' in bad.stderr;observations['wrong_client_key_rejected']=True
                     no=ssh(['-v','-o','PubkeyAuthentication=no','-o','PreferredAuthentications=password,keyboard-interactive'],key,known,p,'true');assert no.returncode!=0;methods=re.findall(rb'Authentications that can continue: ([^\r\n]+)',no.stderr);assert methods and all(m.strip()==b'publickey' for m in methods),no.stderr[-2000:];observations['password_and_keyboard_interactive_not_offered']=True
@@ -97,8 +97,8 @@ def main():
                     assert b'SSH-' not in banner,('Bound server accepted other ingress',banner)
                     rejected=ssh([],key,known,other_port,'true');assert rejected.returncode!=0 and b'Host key verification failed' not in rejected.stderr
                     observations['other_interface_rejected_before_authentication']=True
-                    for _ in range(3):
-                        again=ssh([],key,known,p,'cat /proc/sys/kernel/random/boot_id');assert again.returncode==0 and again.stdout.decode().strip()==boot_id
+                    for reconnect in range(3):
+                        again=ssh([],key,known,p,'cat /proc/sys/kernel/random/boot_id');save(c/f'reconnect-{reconnect+1}.json',{'returncode':again.returncode,'stdout':again.stdout.decode(errors='replace'),'stderr':again.stderr.decode(errors='replace')});assert again.returncode==0 and again.stdout.decode().strip()==boot_id,(again.returncode,again.stdout,again.stderr)
                     observations['independent_reconnects_same_boot']=3
                     results[name]={'result':'PASS',**observations};save(c/'result.json',results[name])
                 finally:
