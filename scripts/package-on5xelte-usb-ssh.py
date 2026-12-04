@@ -19,8 +19,8 @@ def main():
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip();assert commit==manifest['loader_commit'],'Checkout must match tested CI source'
  for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch']:
   assert (ci/'kernel-input'/name).read_bytes()==(R.EXPERIMENT/name).read_bytes(),'Kernel source changed: '+name
- for source in ['usb-ssh-init','validloader-usb-ssh']:
-  _,_,entries=R.records((stage/'kernel-input/initramfs.cpio.gz').read_bytes());name='usb-ssh-init' if source=='usb-ssh-init' else 'usr/sbin/validloader-usb-ssh';assert entries[name]['data']==(R.EXPERIMENT/source).read_bytes()
+ for source in ['usb-ssh-init','validloader-usb-ssh','validloader-find-udc']:
+  _,_,entries=R.records((stage/'kernel-input/initramfs.cpio.gz').read_bytes());name='usb-ssh-init' if source=='usb-ssh-init' else 'usr/sbin/'+source;assert entries[name]['data']==(R.EXPERIMENT/source).read_bytes()
  loader=(stage/'uniLoader.bin').read_bytes();assert sha(loader)==manifest['raw_loader_sha256']
  for name,row in manifest['embedded_payloads'].items():assert sha(loader[row['offset']:row['offset']+row['bytes']])==row['sha256'],name
  image=(ci/'kernel-input/Image').read_bytes();dtb=(stage/'on5xelte-smoke.dtb').read_bytes();assert sha(image)==manifest['embedded_payloads']['kernel']['sha256'] and sha(dtb)==manifest['embedded_payloads']['dtb']['sha256']

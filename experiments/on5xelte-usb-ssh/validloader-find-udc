@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Optional root argument is only for an offline sysfs fixture. Production calls
+# this with no arguments and checks the actual kernel UDC class.
+set -eu
+base=${1:-/sys/class/udc}
+hex() {
+    bytes=$(od -An -v -tx1 "$1") || return 1
+    printf '%s' "$bytes" | tr -d '[:space:]'
+}
+compatible() {
+    values=$(tr '\000' '\n' <"$1") || return 1
+    printf '%s\n' "$values" | grep -qx "$2"
+}
+total=0
+matches=0
+selected=
+for item in "$base"/*; do
+    [ -d "$item" ] || continue
+    total=$((total+1))
+    node=$item/device/of_node
+    [ -r "$node/compatible" ] || continue
+    compatible "$node/compatible" snps,dwc3 || continue
+    compatible "$node/../compatible" samsung,exynos7570-dwusb3 || continue
+    [ "$(hex "$node/reg")" = 0000000000010000 ] || continue
+    [ "$(hex "$node/../ranges")" = 00000000000000001360000000010000 ] || continue
+    [ "$(hex "$node/../#address-cells")" = 00000001 ] || continue
+    [ "$(hex "$node/../#size-cells")" = 00000001 ] || continue
+    [ "$(hex "$node/../../#address-cells")" = 00000002 ] || continue
+    driver=$(readlink -f "$item/device/driver") || continue
+    [ "${driver##*/}" = dwc3 ] || continue
+    selected=${item##*/}
+    matches=$((matches+1))
+done
+[ "$total" = 1 ] && [ "$matches" = 1 ] || {
+    echo "UDC identity failed: total=$total matching=$matches; expected one Exynos7570 DWC3 at0x13600000" >&2
+    exit 1
+}
+printf '%s\n' "$selected"

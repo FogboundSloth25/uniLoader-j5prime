@@ -59,7 +59,7 @@ def build(base,cache,authorized=None):
                     add(name,item.linkname.encode(),stat.S_IFLNK|0o777)
                 else:raise ValueError('Unsupported APK payload type '+name)
         packages.append(row)
-    for name,source in [('usb-ssh-init','usb-ssh-init'),('usr/sbin/validloader-usb-ssh','validloader-usb-ssh')]:add(name,(EXPERIMENT/source).read_bytes(),stat.S_IFREG|0o755)
+    for name,source in [('usb-ssh-init','usb-ssh-init'),('usr/sbin/validloader-usb-ssh','validloader-usb-ssh'),('usr/sbin/validloader-find-udc','validloader-find-udc')]:add(name,(EXPERIMENT/source).read_bytes(),stat.S_IFREG|0o755)
     if authorized is not None:
         add('root/.ssh',b'',stat.S_IFDIR|0o700)
         add('root/.ssh/authorized_keys',public_key(authorized),stat.S_IFREG|0o600)

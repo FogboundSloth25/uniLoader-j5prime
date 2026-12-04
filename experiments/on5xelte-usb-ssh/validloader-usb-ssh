@@ -22,12 +22,17 @@ host_public=$(/usr/bin/dropbearkey -y -f /run/dropbear/host_ed25519_key | sed -n
 [ -n "$host_public" ] || fail 'host public key absent'
 iface=vldusb0
 if [ "${VALIDLOADER_CI_VIRTIO:-0}" != 1 ]; then
-    # Physical connector identity is established separately on the host.
-    # Do not bind to whichever UDC happens to enumerate first.
+    # Linux's UDC name derives from the platform node, not the TWRP name.
+    # Match driver plus the qualified OF cell/ranges graph and physical base.
+    tr '\000' '\n' </proc/device-tree/compatible | grep -qx samsung,on5xelte || fail 'wrong physical board DT'
     i=0
-    while [ ! -d /sys/class/udc/13600000.dwc3 ] && [ "$i" -lt 100 ]; do sleep .1; i=$((i+1)); done
-    set -- /sys/class/udc/*
-    [ "$#" = 1 ] && [ "$1" = /sys/class/udc/13600000.dwc3 ] || fail 'unexpected UDC set'
+    udc=
+    while [ "$i" -lt 300 ]; do
+        if udc=$(/usr/sbin/validloader-find-udc 2>/dev/null); then break; fi
+        sleep .1; i=$((i+1))
+    done
+    [ -n "$udc" ] || fail 'qualified Exynos7570 UDC unavailable'
+    echo "USB_SSH_UDC=$udc physical=0x13600000"
     mkdir -p /sys/kernel/config
     mount -t configfs none /sys/kernel/config
     g=/sys/kernel/config/usb_gadget/validloader
@@ -53,7 +58,7 @@ if [ "${VALIDLOADER_CI_VIRTIO:-0}" != 1 ]; then
     # Public host key is also published on the independently identified USB
     # device descriptor before first enumeration. Host must anchor to the
     # known physical connector, never trust an arbitrary network keyscan.
-    echo 13600000.dwc3 >"$g/UDC"
+    echo "$udc" >"$g/UDC"
     [ "$(cat "$g/functions/ecm.ssh/ifname")" = "$iface" ] || fail 'gadget netdev differs'
 fi
 [ -e "/sys/class/net/$iface" ] || fail 'expected netdev absent'

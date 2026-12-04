@@ -60,7 +60,7 @@ only /root/.ssh mode0700 and one authorized Ed25519 public key mode0600/UID0.
 Client private keys remain on the task host. The server creates a fresh Ed25519
 host key in /run using initialized randomness, with no fallback private key.
 Dropbear disables passwords and forwarding, and binds both172.31.57.2:22 and
-SO_BINDTODEVICE vldusb0. Only one exact UDC13600000.dwc3 may be bound.
+SO_BINDTODEVICE vldusb0. Only one DWC3 UDC with the qualified OF translation to0x13600000 may be bound.
 
 The Linux host test uses a single ECM function, locally administered test MACs
 02:76:6c:64:00:01(device)/02:76:6c:64:00:02(host), and Linux gadget test VID/PID
@@ -151,3 +151,11 @@ source-hashed public header records, including the original input-header
 symlink; it is not a substitute kernel build. The second-link control checks
 its peer source address and that link's RX counter before interpreting a
 negative probe. Only changed network-fixture/rootfs behavior is re-exercised.
+
+The old recovery-specific13600000.dwc3 selection is withdrawn. Mainline names
+its UDC from the controller platform node, so a usb@0 child need not retain
+that suffix. The selector checks the actual snps,dwc3 node,7570 wrapper,
+address/size cells, reg/ranges translating to0x13600000, and dwc3 driver. The
+compiled config has OF_KOBJ=y. Offline fixtures derived from the compiled phone
+DT exercise both names and reject wrong addresses, types, drivers and ambiguous
+controllers. This validates identification software, not physical USB operation.
