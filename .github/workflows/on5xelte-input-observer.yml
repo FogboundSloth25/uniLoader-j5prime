@@ -1,0 +1,40 @@
+name: J5 Prime input observer userspace only
+on:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-input-observer.yml"
+      - "experiments/on5xelte-input-observer/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Compile standalone userspace observer and test native plus Cortex-A53
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y gcc gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+          mkdir -p dist/input-observer
+          source=experiments/on5xelte-input-observer/key-observer.c
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$source" -o /tmp/key-observer-native
+          /tmp/key-observer-native --self-test > dist/input-observer/native-self-test.txt
+          aarch64-linux-gnu-gcc -std=c11 -Os -static -s -march=armv8-a -mbranch-protection=none -Wall -Wextra -Werror "$source" -o dist/input-observer/key-observer
+          qemu-aarch64 -cpu cortex-a53 dist/input-observer/key-observer --self-test > dist/input-observer/arm64-self-test.txt
+          cmp dist/input-observer/native-self-test.txt dist/input-observer/arm64-self-test.txt
+          grep -qx 'KEY_OBSERVER_SELF_TEST=PASS keys=10 presses=5 releases=5 drops=1 resyncs=1 input_event_bytes=24' dist/input-observer/arm64-self-test.txt
+          cp "$source" dist/input-observer/
+          aarch64-linux-gnu-readelf -h -l dist/input-observer/key-observer > dist/input-observer/elf.txt
+          if grep -q INTERP dist/input-observer/elf.txt; then exit 1; fi
+          git rev-parse HEAD > dist/input-observer/source-commit.txt
+          printf 'Userspace observer only. No kernel build, loader/control rerun or phone hardware emulation.\n' > dist/input-observer/scope.txt
+          (cd dist/input-observer && sha256sum key-observer key-observer.c native-self-test.txt arm64-self-test.txt elf.txt source-commit.txt scope.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: on5xelte-input-observer-${{ github.sha }}
+          path: dist/input-observer/
+          if-no-files-found: error
