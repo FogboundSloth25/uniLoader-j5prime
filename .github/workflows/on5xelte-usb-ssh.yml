@@ -1,0 +1,42 @@
+name: J5 Prime USB SSH and input providers
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - ".github/workflows/on5xelte-usb-ssh.yml"
+      - "experiments/on5xelte-usb-ssh/**"
+      - "scripts/ci/on5xelte-usb-*"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  usb-input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install compiler QEMU SSH and schema prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-system-arm gdb-multiarch openssh-client python3-dev python3-venv swig yamllint
+          python3 -m venv "$RUNNER_TEMP/on5xelte-dtschema"
+          "$RUNNER_TEMP/on5xelte-dtschema/bin/python" -m pip download --no-deps --only-binary=:all: 'dtschema==2026.9' -d "$RUNNER_TEMP/schema-wheel"
+          printf '%s  %s\n' defcbe1be176dec69c65b9700c9cd992cba3b409976a1404b9c0b5080aa5f4c1 "$RUNNER_TEMP/schema-wheel/dtschema-2026.9-py3-none-any.whl" | sha256sum --check
+          "$RUNNER_TEMP/on5xelte-dtschema/bin/python" -m pip install "$RUNNER_TEMP/schema-wheel/dtschema-2026.9-py3-none-any.whl"
+          echo "$RUNNER_TEMP/on5xelte-dtschema/bin" >> "$GITHUB_PATH"
+      - name: Compile touched providers then Image and run actual-loader controls
+        run: |
+          mkdir -p dist/on5xelte-usb-ssh
+          python3 -m pip freeze > dist/on5xelte-usb-ssh/schema-versions.txt
+          bash scripts/ci/on5xelte-usb-ssh.sh
+      - name: Preserve inputs compiler logs and authentication observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: on5xelte-usb-ssh-${{ github.sha }}
+          path: dist/on5xelte-usb-ssh/
+          if-no-files-found: error
+          retention-days: 14

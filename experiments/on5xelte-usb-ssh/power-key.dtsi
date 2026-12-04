@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/ {
+    aliases { pinctrl4 = &pinctrl_mif; };
+    pinctrl_mif: pinctrl@10530000 {
+        compatible = "samsung,exynos7570-pinctrl";
+        reg = <0 0x10530000 0x1000>;
+        interrupts = <GIC_SPI 392 IRQ_TYPE_LEVEL_HIGH>;
+        gpm0: gpm0-gpio-bank {
+            gpio-controller;
+            #gpio-cells = <2>;
+            interrupt-controller;
+            #interrupt-cells = <2>;
+        };
+        speedy_bus: speedy-bus-pins {
+            samsung,pins = "gpm0-0";
+            samsung,pin-function = <2>;
+        };
+    };
+    speedy@10510000 {
+        compatible = "samsung,exynos7570-speedy";
+        reg = <0 0x10510000 0x2000>;
+        interrupts = <GIC_SPI 372 IRQ_TYPE_LEVEL_HIGH>;
+        pinctrl-names = "default";
+        pinctrl-0 = <&speedy_bus>;
+        clocks = <&cmu_mif CLK_GOUT_MIF_SPEEDY_PCLK>,
+                 <&cmu_mif CLK_GOUT_MIF_SPEEDY_CLK>;
+        clock-names = "pclk", "clk";
+        samsung,always-interrupt-high;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        pmic@0 {
+            compatible = "samsung,s2mpu06-pmic";
+            reg = <0>;
+            interrupt-parent = <&gpa0>;
+            interrupts = <5 IRQ_TYPE_LEVEL_LOW>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&pmic_irq>;
+            /* Deliberately no rail constraints or regulator children. */
+        };
+    };
+};
+&pinctrl_alive {
+    pmic_irq: pmic-irq-pins {
+        samsung,pins = "gpa0-5";
+        samsung,pin-function = <15>;
+        samsung,pin-pud = <3>;
+        samsung,pin-drv = <3>;
+    };
+};

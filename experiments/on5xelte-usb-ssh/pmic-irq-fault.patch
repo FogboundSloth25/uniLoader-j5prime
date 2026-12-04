@@ -1,0 +1,125 @@
+diff --git a/drivers/soc/samsung/exynos-speedy.c b/drivers/soc/samsung/exynos-speedy.c
+--- a/drivers/soc/samsung/exynos-speedy.c
++++ b/drivers/soc/samsung/exynos-speedy.c
+@@ -13,6 +13,7 @@
+  * Youngmin Nam <youngmin.nam@samsung.com>
+  */
+ 
++#include <linux/atomic.h>
+ #include <linux/bitfield.h>
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+@@ -116,6 +117,7 @@
+ 	struct device *dev;
+ 	void __iomem *regs;
+ 	struct mutex lock;
++	atomic_t xfer_errors;
+ 
+ 	/* batcher program under construction */
+ 	u32 opcodes;
+@@ -441,6 +443,8 @@
+ 			break;
+ 		udelay(100);
+ 	}
++	if (ret)
++		atomic_inc(&s->xfer_errors);
+ 	mutex_unlock(&s->lock);
+ 
+ 	return ret;
+@@ -508,6 +512,16 @@
+ 	return devm_regmap_init(dev, &speedy_regmap_bus, ctx, &config);
+ }
+ EXPORT_SYMBOL_GPL(devm_exynos_speedy_regmap);
++
++/* Count exhausted transfer retries, including generic regmap-IRQ accesses. */
++unsigned int exynos_speedy_xfer_errors(struct device *dev)
++{
++	struct exynos_speedy *s = dev_get_drvdata(dev->parent);
++
++	return atomic_read(&s->xfer_errors);
++}
++EXPORT_SYMBOL_GPL(exynos_speedy_xfer_errors);
++
+ 
+ static int exynos_speedy_probe(struct platform_device *pdev)
+ {
+diff --git a/include/linux/soc/samsung/exynos-speedy.h b/include/linux/soc/samsung/exynos-speedy.h
+--- a/include/linux/soc/samsung/exynos-speedy.h
++++ b/include/linux/soc/samsung/exynos-speedy.h
+@@ -19,4 +19,6 @@
+  */
+ struct regmap *devm_exynos_speedy_regmap(struct device *dev, unsigned int blkid);
+ 
++unsigned int exynos_speedy_xfer_errors(struct device *dev);
++
+ #endif
+diff --git a/include/linux/mfd/samsung/s2mpu06.h b/include/linux/mfd/samsung/s2mpu06.h
+--- a/include/linux/mfd/samsung/s2mpu06.h
++++ b/include/linux/mfd/samsung/s2mpu06.h
+@@ -5,6 +5,8 @@
+ 
+ #ifndef __LINUX_MFD_S2MPU06_H
+ #define __LINUX_MFD_S2MPU06_H
++
++#include <linux/types.h>
+ 
+ struct device;
+ struct regmap;
+@@ -47,6 +49,9 @@
+ /* data the MFD core shares with its cells through the parent's drvdata */
+ struct s2mpu06 {
+ 	struct device *dev;
++	int irq;
++	unsigned int xfer_errors;
++	bool irq_faulted;
+ 	struct regmap *top;
+ 	struct regmap *pmic;
+ 	struct regmap *chg;
+diff --git a/drivers/mfd/s2mpu06.c b/drivers/mfd/s2mpu06.c
+--- a/drivers/mfd/s2mpu06.c
++++ b/drivers/mfd/s2mpu06.c
+@@ -91,6 +91,24 @@
+ 	return 0;
+ }
+ 
++/*
++ * regmap-IRQ ignores handle_pre_irq's return value, but always calls the post
++ * hook, including on status-read errors. Fail once, mask this parent until
++ * reboot, and preserve the USB/console control channel instead of storming.
++ */
++static int s2mpu06_irq_post(void *data)
++{
++	struct s2mpu06 *s2m = data;
++
++	if (exynos_speedy_xfer_errors(s2m->dev) != s2m->xfer_errors &&
++	    !s2m->irq_faulted) {
++		s2m->irq_faulted = true;
++		disable_irq_nosync(s2m->irq);
++		dev_err(s2m->dev, "SPEEDY failed; PMIC IRQ disabled until reboot\n");
++	}
++	return 0;
++}
++
+ static const struct regmap_irq_chip s2mpu06_irq_chip = {
+ 	.name = "s2mpu06",
+ 	.status_base = S2MPU06_PMIC_INT1,
+@@ -99,6 +117,7 @@
+ 	.irqs = s2mpu06_irqs,
+ 	.num_irqs = ARRAY_SIZE(s2mpu06_irqs),
+ 	.handle_pre_irq = s2mpu06_irq_pre,
++	.handle_post_irq = s2mpu06_irq_post,
+ };
+ 
+ static const struct resource s2mpu06_pwrkey_res[] = {
+@@ -156,6 +175,11 @@
+ 	if (irq < 0)
+ 		return irq;
+ 
++	s2m->irq = irq;
++	s2m->xfer_errors = exynos_speedy_xfer_errors(dev);
++	if (s2m->xfer_errors)
++		return dev_err_probe(dev, -EIO, "SPEEDY already faulted; reboot before retry\n");
++
+ 	/* the chip's irq_pre callback needs the context, so build it per device */
+ 	{
+ 		struct regmap_irq_chip *chip;

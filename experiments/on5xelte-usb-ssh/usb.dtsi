@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#include <dt-bindings/clock/samsung,exynos7570-cmu.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+/ {
+    oscclk: oscclk {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <26000000>;
+    };
+    /* Firmware-retained, uncontrollable supply handles. No physical rail or
+     * voltage mapping is asserted; there are no GPIOs or voltage operations.
+     * Replace only when this handset's actual supply topology is qualified. */
+    usb_fw_supply: regulator-usb-firmware {
+        compatible = "regulator-fixed";
+        regulator-name = "usb-firmware-retained";
+        regulator-boot-on;
+        regulator-always-on;
+    };
+    usb_fw_aux: regulator-usb-firmware-aux {
+        compatible = "regulator-fixed";
+        regulator-name = "usb-aux-firmware-retained";
+        regulator-boot-on;
+        regulator-always-on;
+    };
+    cmu_mif: clock-controller@10460000 {
+        compatible = "samsung,exynos7570-cmu-mif";
+        reg = <0 0x10460000 0x1000>;
+        #clock-cells = <1>;
+        clock-names = "oscclk";
+        clocks = <&oscclk>;
+    };
+    cmu_fsys: clock-controller@13730000 {
+        compatible = "samsung,exynos7570-cmu-fsys";
+        reg = <0 0x13730000 0x2000>;
+        #clock-cells = <1>;
+        clock-names = "oscclk";
+        clocks = <&oscclk>;
+    };
+    pmu_system: system-controller@11c80000 {
+        compatible = "samsung,exynos7570-pmu", "syscon";
+        reg = <0 0x11c80000 0x10000>;
+    };
+    usbdrd_phy: phy@135c0000 {
+        compatible = "samsung,exynos7570-usbdrd-phy", "samsung,exynos7870-usbdrd-phy";
+        reg = <0 0x135c0000 0x100>;
+        #phy-cells = <1>;
+        clock-names = "phy", "ref";
+        clocks = <&cmu_fsys CLK_GOUT_FSYS_USB20DRD_PHYCLOCK>,
+                 <&cmu_fsys CLK_GOUT_FSYS_USB20DRD_CLKCORE>;
+        assigned-clocks = <&cmu_fsys CLK_MOUT_FSYS_USB20DRD_PHYCLOCK_USER>;
+        assigned-clock-parents = <&cmu_fsys CLK_FRAT_FSYS_USB20DRD_PHYCLOCK>;
+        samsung,pmu-syscon = <&pmu_system>;
+    };
+    usbdrd: usb@13600000 {
+        compatible = "samsung,exynos7570-dwusb3", "samsung,exynos7870-dwusb3";
+        ranges = <0 0 0x13600000 0x10000>;
+        #address-cells = <1>;
+        #size-cells = <1>;
+        clock-names = "bus_early", "ref", "ctrl";
+        clocks = <&cmu_fsys CLK_GOUT_FSYS_USB20DRD_ACLK_HSDRD>,
+                 <&cmu_fsys CLK_GOUT_FSYS_USB20DRD_REF_CLK>,
+                 <&cmu_fsys CLK_GOUT_FSYS_USB20DRD_HCLK_CTRL>;
+        vdd33-supply = <&usb_fw_supply>;
+        vdd10-supply = <&usb_fw_aux>;
+        usb@0 {
+            compatible = "snps,dwc3";
+            reg = <0 0x10000>;
+            interrupts = <GIC_SPI 230 IRQ_TYPE_LEVEL_HIGH>;
+            phy-names = "usb2-phy";
+            phys = <&usbdrd_phy 0>;
+            dr_mode = "peripheral";
+            maximum-speed = "high-speed";
+            snps,usb2-gadget-lpm-disable;
+        };
+    };
+};

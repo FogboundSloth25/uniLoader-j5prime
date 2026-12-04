@@ -1,0 +1,39 @@
+{
+  "kernel": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+  "adopted": [
+    {
+      "url": "https://api.github.com/repos/manoedinata/linux/contents/drivers/clk/samsung/clk-exynos7570.c?ref=99365ca3536e0849b7e4b99bfff2ac0a723706e7",
+      "revision": "99365ca3536e0849b7e4b99bfff2ac0a723706e7",
+      "path": "drivers/clk/samsung/clk-exynos7570.c",
+      "git_blob_sha": "6b9d5737d9d1a1c46592fdade274c209686a7810",
+      "sha256": "4ce06861c45e3577868bc93b890172831403fae9d3963acd90cfe1b08adabb21"
+    },
+    {
+      "url": "https://api.github.com/repos/manoedinata/linux/contents/include/dt-bindings/clock/samsung,exynos7570-cmu.h?ref=99365ca3536e0849b7e4b99bfff2ac0a723706e7",
+      "revision": "99365ca3536e0849b7e4b99bfff2ac0a723706e7",
+      "path": "include/dt-bindings/clock/samsung,exynos7570-cmu.h",
+      "git_blob_sha": "5ddc0dbe6655398f8e1eb1e29c97a6d9b060f4e0",
+      "sha256": "e384219316b2526ca1c4b477608f4af94b22e3987e9ca880e1cf1a95d4f3e18d"
+    },
+    {
+      "url": "https://api.github.com/repos/manoedinata/linux/contents/Documentation/devicetree/bindings/clock/samsung,exynos7570-cmu.yaml?ref=99365ca3536e0849b7e4b99bfff2ac0a723706e7",
+      "revision": "99365ca3536e0849b7e4b99bfff2ac0a723706e7",
+      "path": "Documentation/devicetree/bindings/clock/samsung,exynos7570-cmu.yaml",
+      "git_blob_sha": "9e77c1727ea3160defadbb3001d325463f464054",
+      "sha256": "f166fd1990c8ad86b399c4182dbdd29b543457ace7a2c43f83ccc858e5d74ceb"
+    }
+  ],
+  "modifications": "One CMU Makefile line and minimal7570->7870 PHY/glue binding fallback only. Current upstream PHY/DWC3 C retained. CMU full minimal sameSoC source retained; only DT-enabled units can probe. No CPUCL0/DVFS/rail ownership changes.",
+  "buttons": {
+    "pinctrl_origin": "manoedinata/linux@8fe4ee70a0c8614b9132e023065f27b6384020e7",
+    "SPEEDY_origin": "manoedinata/linux@aa90b04f906b8ffdfcd848b0db774ef297dc1b0d",
+    "MFD_input_origin": "manoedinata/linux@ff0343fd184a45473465de4873c0a9296c4788ee",
+    "changes": "Scope input-only MFD (no regulator cell); preserve shared IRQ read-to-clear with checked return values; power events corrected to OEM R=press,F=release; STATUS1bit0 synchronization at input open; no voltage/charging policy writes. Pin data scoped onto current upstream, not older whole drivers.",
+    "board_authority": "SM-G570F stock and captured live DT agree GPA0-7/GPA2-3 active low10ms; PMIC sharedIRQ GPA0-5, SPEEDY0x10510000"
+  },
+  "provider_include": "Add explicit linux/of_device.h for of_device_get_match_data",
+  "PMIC_fault_guard": {
+    "source": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244 drivers/base/regmap/regmap-irq.c479-544",
+    "contract": "Pre-hook return ignored; post-hook called on failed status read. Count exhausted SPEEDY retries; disable only this PMIC parent IRQ once until reboot on fault. No generic framework changes."
+  }
+}

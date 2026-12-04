@@ -1,0 +1,64 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+umask 077
+fail() { echo "USB_SSH_FAIL: $*"; exit 1; }
+[ -s /root/.ssh/authorized_keys ] || fail 'no authorized public key; refusing server'
+[ "$(stat -c %a /root/.ssh)" = 700 ] || fail 'authorization directory mode'
+[ "$(stat -c %a /root/.ssh/authorized_keys)" = 600 ] || fail 'authorization file mode'
+[ "$(stat -c %u /root/.ssh/authorized_keys)" = 0 ] || fail 'authorization owner'
+[ "$(grep -c '^ssh-ed25519 ' /root/.ssh/authorized_keys)" = 1 ] || fail 'expected exactly one Ed25519 public key'
+/usr/sbin/dropbear -h 2>&1 | grep -q -- '-l <interface>' || fail 'SO_BINDTODEVICE option absent'
+mkdir -p /run/dropbear
+chmod 700 /run/dropbear
+# getrandom must initialize normally. No copied, seeded or built-in private key.
+timeout 90 /usr/bin/dropbearkey -t ed25519 -f /run/dropbear/host_ed25519_key >/run/dropbear/public-key.txt 2>&1 || fail 'host-key generation failed/timed out'
+chmod 600 /run/dropbear/host_ed25519_key
+echo 'USB_SSH_HOST_KEY_BEGIN'
+/usr/bin/dropbearkey -y -f /run/dropbear/host_ed25519_key
+echo 'USB_SSH_HOST_KEY_END'
+host_public=$(/usr/bin/dropbearkey -y -f /run/dropbear/host_ed25519_key | sed -n 's/^ssh-ed25519 \([^ ]*\).*/\1/p')
+[ -n "$host_public" ] || fail 'host public key absent'
+iface=vldusb0
+if [ "${VALIDLOADER_CI_VIRTIO:-0}" != 1 ]; then
+    # Physical connector identity is established separately on the host.
+    # Do not bind to whichever UDC happens to enumerate first.
+    i=0
+    while [ ! -d /sys/class/udc/13600000.dwc3 ] && [ "$i" -lt 100 ]; do sleep .1; i=$((i+1)); done
+    set -- /sys/class/udc/*
+    [ "$#" = 1 ] && [ "$1" = /sys/class/udc/13600000.dwc3 ] || fail 'unexpected UDC set'
+    mkdir -p /sys/kernel/config
+    mount -t configfs none /sys/kernel/config
+    g=/sys/kernel/config/usb_gadget/validloader
+    mkdir "$g"
+    # Linux gadget test identity. Not a production VID/PID assignment.
+    echo 0x1d6b >"$g/idVendor"
+    echo 0x0104 >"$g/idProduct"
+    echo 0x0200 >"$g/bcdUSB"
+    mkdir "$g/strings/0x409"
+    echo "validloader-ssh-key:$host_public" >"$g/strings/0x409/serialnumber"
+    echo validloader >"$g/strings/0x409/manufacturer"
+    echo 'SM-G570F RAM-only USB SSH test' >"$g/strings/0x409/product"
+    mkdir "$g/configs/c.1"
+    echo 0xc0 >"$g/configs/c.1/bmAttributes"
+    echo 100 >"$g/configs/c.1/MaxPower"
+    mkdir "$g/configs/c.1/strings/0x409"
+    echo 'ECM SSH only' >"$g/configs/c.1/strings/0x409/configuration"
+    mkdir "$g/functions/ecm.ssh"
+    echo 02:76:6c:64:00:01 >"$g/functions/ecm.ssh/dev_addr"
+    echo 02:76:6c:64:00:02 >"$g/functions/ecm.ssh/host_addr"
+    echo "$iface" >"$g/functions/ecm.ssh/ifname"
+    ln -s "$g/functions/ecm.ssh" "$g/configs/c.1/ecm.ssh"
+    # Public host key is also published on the independently identified USB
+    # device descriptor before first enumeration. Host must anchor to the
+    # known physical connector, never trust an arbitrary network keyscan.
+    echo 13600000.dwc3 >"$g/UDC"
+    [ "$(cat "$g/functions/ecm.ssh/ifname")" = "$iface" ] || fail 'gadget netdev differs'
+fi
+[ -e "/sys/class/net/$iface" ] || fail 'expected netdev absent'
+ip link set lo up
+ip addr add 172.31.57.2/30 dev "$iface"
+ip link set "$iface" up
+echo "USB_SSH_READY interface=$iface address=172.31.57.2 port=22 key-only forwarding=disabled"
+exec /usr/sbin/dropbear -F -E -s -j -k -l "$iface" -p 172.31.57.2:22 -r /run/dropbear/host_ed25519_key

@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Actual validloader/kernel/RAM SSH service; virtio substitutes physical USB.
+No guest RAM or private keys are exported. Authorization uses the public host
+key read over the independently owned QEMU console, not an untrusted keyscan.
+"""
+from pathlib import Path
+import argparse, hashlib, importlib.util, json, os, re, socket, subprocess, tempfile, time
+ROOT=Path(__file__).resolve().parents[2]
+def module(name,path):
+    spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
+S=module('smp',ROOT/'scripts/ci/on5xelte-smp-verbose-qemu.py')
+R=module('rootfs',ROOT/'scripts/ci/on5xelte-usb-rootfs.py')
+sha=lambda b:hashlib.sha256(b).hexdigest()
+def run(a,**kw):return subprocess.run(a,check=True,**kw)
+def save(p,x):p.write_text(json.dumps(x,indent=2)+'\n')
+def port():
+    with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
+def ssh(args,key,known,p,command='',**kw):
+    cmd=['ssh','-F','/dev/null','-o','BatchMode=yes','-o','ConnectTimeout=4','-o','ConnectionAttempts=1','-o','IdentityAgent=none','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(known),'-o','GlobalKnownHostsFile=/dev/null','-i',str(key),'-p',str(p),*args,'root@127.0.0.1',command]
+    return subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15,**kw)
+def main():
+    a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--base',type=Path,required=True);a.add_argument('--linux',type=Path,required=True);x=a.parse_args();out=x.out.resolve();base=x.base.resolve();linux=x.linux.resolve();os.chdir(ROOT)
+    case=out/'usb-ssh';case.mkdir();cache=out/'apk';cache.mkdir(exist_ok=True)
+    lock=json.loads((R.EXPERIMENT/'apk-lock.json').read_text())
+    for row in lock['packages']:
+        f=cache/row['file']
+        if not f.exists():
+            data=R.urllib.request.urlopen(row['url'],timeout=60).read();assert len(data)==row['bytes'] and sha(data)==row['sha256'];f.write_bytes(data)
+    original=(base/'kernel-input/initramfs.cpio.gz').read_bytes()
+    neutral,proof=R.build(original,cache);(out/'kernel-input/usb-ssh-noauth.cpio.gz').write_bytes(neutral);save(out/'kernel-input/usb-ssh-rootfs.json',proof)
+    image=(out/'kernel-input/Image').read_bytes();results={}
+    with tempfile.TemporaryDirectory(prefix='validloader-ssh-private-') as tmp:
+        secret=Path(tmp);key=secret/'client';wrong=secret/'wrong'
+        for k in [key,wrong]:run(['ssh-keygen','-q','-t','ed25519','-N','','-C','validloader-ci-ephemeral','-f',str(k)])
+        authorized=key.with_suffix('.pub').read_bytes();rootfs,_=R.build(original,cache,authorized)
+        for name,ramdisk,positive in [('key-only',rootfs,True),('missing-authorization',neutral,False)]:
+            c=case/name;c.mkdir();dt=(out/'qemu/quad/fixture.dts').read_text();boot='console=tty0 console=ttyAMA0,115200 rdinit=/usb-ssh-init maxcpus=4 loglevel=8 ignore_loglevel earlycon=on5xeltefb keep_bootcon fbcon=logo-count:-1 clk_ignore_unused pd_ignore_unused validloader.ci-virtio-net=1 panic=0';dt,n=re.subn(r'bootargs = "[^"]*";',lambda _: 'bootargs = "'+boot+'";',dt);assert n==1;(c/'fixture.dts').write_text(dt);run(['dtc','-I','dts','-O','dtb','-o',str(c/'fixture.dtb'),str(c/'fixture.dts')]);S.loader(c,image,(c/'fixture.dtb').read_bytes(),ramdisk,base)
+            p=port();cmd=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu','cortex-a53','-smp','4','-m','2048M','-display','none','-monitor','none','-serial','stdio','-no-reboot','-netdev',f'user,id=ssh,net=172.31.57.0/24,host=172.31.57.1,hostfwd=tcp:127.0.0.1:{p}-172.31.57.2:22','-device','virtio-net-device,netdev=ssh','-device','virtio-rng-device','-kernel',str(c/'uniLoader.bin')];save(c/'command.json',cmd)
+            with (c/'console.txt').open('wb') as log:
+                proc=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
+                try:
+                    deadline=time.monotonic()+120
+                    while True:
+                        text=(c/'console.txt').read_text(errors='replace');assert proc.poll() is None,'QEMU quit'
+                        assert not any(t in text for t in ['Kernel panic','EARLY EL1 EXCEPTION','WARNING: CPU:']),text[-3000:]
+                        if positive:
+                            assert 'USB_SSH_FAIL:' not in text and 'USB_SSH_SERVICE_STOPPED' not in text,text[-3500:]
+                            if 'USB_SSH_READY interface=vldusb0' in text:break
+                        if not positive and 'USB_SSH_FAIL: no authorized public key' in text:break
+                        assert time.monotonic()<deadline,'SSH startup timeout';time.sleep(.2)
+                    if not positive:
+                        time.sleep(1);r=ssh([],key,secret/'absent-known',p,'true');assert r.returncode!=0 and 'USB_SSH_READY' not in text;results[name]={'result':'PASS','server_refused_missing_authorization':True};continue
+                    assert 'CPU_ONLINE=0-3' in text and 'CPU_PROCESSOR_RECORDS=4' in text
+                    match=re.search(r'^ssh-ed25519 ([A-Za-z0-9+/=]+)(?: .*)?$',text,re.M);assert match,'Console host public key absent'
+                    known=secret/'known_hosts';known.write_text(f'[127.0.0.1]:{p} ssh-ed25519 {match[1]}\n')
+                    # READY precedes exec by a few instructions; tolerate startup only.
+                    deadline=time.monotonic()+10
+                    while True:
+                        r=ssh([],key,known,p,"printf 'SSH_AUTHENTICATED\\n'; cat /proc/sys/kernel/random/boot_id; cat /sys/devices/system/cpu/online")
+                        if r.returncode==0:break
+                        assert time.monotonic()<deadline,r.stderr.decode(errors='replace');time.sleep(.2)
+                    assert r.stdout.startswith(b'SSH_AUTHENTICATED\n') and r.stdout.rstrip().endswith(b'0-3');boot_id=r.stdout.decode().splitlines()[1]
+                    observations={'authenticated':r.stdout.decode(),'server_public_key_sha256':sha(('ssh-ed25519 '+match[1]+'\n').encode())}
+                    bad=ssh([],wrong,known,p,'true');assert bad.returncode!=0 and b'Permission denied' in bad.stderr;observations['wrong_client_key_rejected']=True
+                    no=ssh(['-v','-o','PubkeyAuthentication=no','-o','PreferredAuthentications=password,keyboard-interactive'],key,known,p,'true');assert no.returncode!=0;methods=re.findall(rb'Authentications that can continue: ([^\r\n]+)',no.stderr);assert methods and all(m.strip()==b'publickey' for m in methods),no.stderr[-2000:];observations['password_and_keyboard_interactive_not_offered']=True
+                    badknown=secret/'wrong_known_hosts';pub=wrong.with_suffix('.pub').read_text().split();badknown.write_text(f'[127.0.0.1]:{p} {pub[0]} {pub[1]}\n');badhost=ssh([],key,badknown,p,'true');assert badhost.returncode!=0 and b'Host key verification failed' in badhost.stderr;observations['wrong_host_key_rejected']=True
+                    pty=ssh(['-tt'],key,known,p,'tty; exit');assert pty.returncode==0 and b'/dev/pts/' in pty.stdout,(pty.stdout,pty.stderr);observations['PTY']=pty.stdout.decode().strip()
+                    data=os.urandom(65536);up=ssh([],key,known,p,'cat >/tmp/ssh-transfer; sha256sum /tmp/ssh-transfer',input=data);assert up.returncode==0 and up.stdout.split()[0].decode()==sha(data);down=ssh([],key,known,p,'cat /tmp/ssh-transfer');assert down.returncode==0 and down.stdout==data;observations['bidirectional_RAM_transfer']={'bytes':len(data),'sha256':sha(data)}
+                    loop=ssh([],key,known,p,'timeout 3 nc -w 2 172.31.57.2 22');assert loop.returncode!=0 and b'SSH-' not in loop.stdout;observations['loopback_cannot_reach_device_bound_socket']=True
+                    for _ in range(3):
+                        again=ssh([],key,known,p,'cat /proc/sys/kernel/random/boot_id');assert again.returncode==0 and again.stdout.decode().strip()==boot_id
+                    observations['independent_reconnects_same_boot']=3
+                    results[name]={'result':'PASS',**observations};save(c/'result.json',results[name])
+                finally:
+                    proc.terminate()
+                    try:proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+    # No host/client private key or guest RAM enters the output tree.
+    phones=[]
+    for suffix,stage,overlays in [('', 'USB ECM SSH only', []),('-volume','USB plus volume keys',['volume-keys.dtsi']),('-keys','USB plus volume and PMIC power key',['volume-keys.dtsi','power-key.dtsi'])]:
+        phone=out/('phone-usb-ssh'+suffix);phone.mkdir();dt=(out/'phone-smp4/on5xelte-smoke.dts').read_text().replace('rdinit=/verbose-init','rdinit=/usb-ssh-init');dt+='\n'+(R.EXPERIMENT/'usb.dtsi').read_text();dt+=''.join('\n'+(R.EXPERIMENT/name).read_text() for name in overlays);(phone/'on5xelte-smoke.dts').write_text(dt)
+        pre=subprocess.check_output(['aarch64-linux-gnu-gcc','-E','-P','-x','assembler-with-cpp','-nostdinc','-I'+str(linux/'include'),str(phone/'on5xelte-smoke.dts')]);(phone/'preprocessed.dts').write_bytes(pre);run(['dtc','-I','dts','-O','dtb','-o',str(phone/'on5xelte-smoke.dtb'),str(phone/'preprocessed.dts')]);validation=subprocess.run(['dt-validate','-s',str(linux/'Documentation/devicetree/bindings/processed-schema.json'),str(phone/'on5xelte-smoke.dtb')],capture_output=True,text=True);(phone/'schema-check.txt').write_text(validation.stdout+validation.stderr);assert validation.returncode==0 and not validation.stdout.strip() and not validation.stderr.strip(),validation.stdout+validation.stderr
+        ident=S.loader(phone,image,(phone/'on5xelte-smoke.dtb').read_bytes(),neutral,base,phone=True)
+        (phone/'kernel-input').mkdir();(phone/'kernel-input/initramfs.cpio.gz').write_bytes(neutral)
+        parent=json.loads((out/'phone-smp4/manifest.json').read_text());manifest=dict(parent,**ident);manifest.update(purpose='linux-usb-ssh-ecm-v1',network_or_SSH=True,authorization_present=False,physical_stage=stage,qemu_usb_ssh='PASS: actual-loader authenticated SSH plus required negative controls; virtio substitutes physical USB',USB_physical='not tested',source_patch_sha256=sha((R.EXPERIMENT/'usb-cmu.patch').read_bytes()),rootfs_overlay=proof,boundary='No Exynos7570 USB hardware or physical key emulation. Key-neutral template refuses SSH until privately authorized.')
+        manifest['kernel_input']=dict(manifest['kernel_input'],network_or_SSH=True,usb_patch_sha256=sha((R.EXPERIMENT/'usb-cmu.patch').read_bytes()),buttons_patch_sha256=sha((R.EXPERIMENT/'buttons.patch').read_bytes()),resolved_config_sha256=sha((out/'kernel-input/resolved.config').read_bytes()))
+        (phone/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+        phones.append(phone)
+    save(case/'result.json',{'result':'PASS','cases':results,'private_keys_exported':False,'boundary':'Actual validloader/kernel/SSH; generic virtio-net is an explicit USB PHY/UDC substitution'})
+    for d in [*phones,out]:
+        (d/'SHA256SUMS').write_text(''.join(f'{sha(f.read_bytes())}  {f.relative_to(d)}\n'for f in sorted(d.rglob('*'))if f.is_file() and f.name!='SHA256SUMS'))
+if __name__=='__main__':main()

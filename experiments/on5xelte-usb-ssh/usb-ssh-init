@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mkdir -p /dev /proc /sys /run /tmp
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=0755 tmpfs /run
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+exec >/dev/console 2>&1
+echo 'ON5XELTE ALPINE USB SSH INIT REACHED'
+uname -a
+printf 'Alpine release: '; cat /etc/alpine-release
+printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online
+printf 'CPU_PROCESSOR_RECORDS='; grep -c '^processor' /proc/cpuinfo
+grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+echo 'RAM-only: no block storage, persistent mounts, DVFS or voltage writes.'
+# This explicit adapter is exercised only by the QEMU generic-board fixture.
+if grep -qw 'validloader.ci-virtio-net=1' /proc/cmdline; then
+    tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'linux,dummy-virt' || exit 1
+    i=0
+    while [ ! -e /sys/class/net/eth0 ] && [ "$i" -lt 100 ]; do sleep .1; i=$((i+1)); done
+    ip link set eth0 name vldusb0 || exit 1
+    export VALIDLOADER_CI_VIRTIO=1
+fi
+/usr/sbin/validloader-usb-ssh &
+service=$!
+wait "$service"
+rc=$?
+echo "USB_SSH_SERVICE_STOPPED status=$rc; test init remains alive"
+# PID1 remains present even when a required networking/authentication gate fails.
+while :; do sleep 60; done

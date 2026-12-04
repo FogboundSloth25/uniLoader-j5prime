@@ -1,0 +1,1365 @@
+diff --git a/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl-wakeup-interrupt.yaml b/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl-wakeup-interrupt.yaml
+--- a/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl-wakeup-interrupt.yaml
++++ b/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl-wakeup-interrupt.yaml
+@@ -38,6 +38,7 @@
+       - items:
+           - enum:
+               - samsung,exynos5433-wakeup-eint
++              - samsung,exynos7570-wakeup-eint
+               - samsung,exynos7870-wakeup-eint
+               - samsung,exynos7885-wakeup-eint
+               - samsung,exynos850-wakeup-eint
+@@ -92,6 +93,7 @@
+             - contains:
+                 enum:
+                   - samsung,exynos5433-wakeup-eint
++                  - samsung,exynos7570-wakeup-eint
+                   - samsung,exynos7870-wakeup-eint
+                   - samsung,exynos7885-wakeup-eint
+                   - samsung,exynos8895-wakeup-eint
+diff --git a/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl.yaml b/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl.yaml
+--- a/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl.yaml
++++ b/Documentation/devicetree/bindings/pinctrl/samsung,pinctrl.yaml
+@@ -50,6 +50,7 @@
+       - samsung,exynos5420-pinctrl
+       - samsung,exynos5433-pinctrl
+       - samsung,exynos7-pinctrl
++      - samsung,exynos7570-pinctrl
+       - samsung,exynos7870-pinctrl
+       - samsung,exynos7885-pinctrl
+       - samsung,exynos850-pinctrl
+diff --git a/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c b/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c
+--- a/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c
++++ b/drivers/pinctrl/samsung/pinctrl-exynos-arm64.c
+@@ -634,6 +634,123 @@
+ const struct samsung_pinctrl_of_match_data exynos7_of_data __initconst = {
+ 	.ctrl		= exynos7_pin_ctrl,
+ 	.num_ctrl	= ARRAY_SIZE(exynos7_pin_ctrl),
++};
++
++/* pin banks of exynos7570 pin-controller 0 (ALIVE) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks0[] __initconst = {
++	EXYNOS7870_PIN_BANK_EINTN(7, 0x000, "etc0"),
++	EXYNOS7870_PIN_BANK_EINTN(3, 0x020, "etc1"),
++	EXYNOS7870_PIN_BANK_EINTW(8, 0x040, "gpa0", 0x00),
++	EXYNOS7870_PIN_BANK_EINTW(8, 0x060, "gpa1", 0x04),
++	EXYNOS7870_PIN_BANK_EINTW(8, 0x080, "gpa2", 0x08),
++	EXYNOS7870_PIN_BANK_EINTN(1, 0x0a0, "gpq0"),
++};
++
++/* pin banks of exynos7570 pin-controller 1 (DISPAUD) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks1[] __initconst = {
++	EXYNOS8895_PIN_BANK_EINTG(7, 0x000, "gpz1", 0x00),
++};
++
++/* pin banks of exynos7570 pin-controller 2 (ESE) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks2[] __initconst = {
++	EXYNOS8895_PIN_BANK_EINTG(5, 0x000, "gpc7", 0x00),
++};
++
++/* pin banks of exynos7570 pin-controller 3 (FSYS) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks3[] __initconst = {
++	EXYNOS8895_PIN_BANK_EINTG(3, 0x000, "gpr0", 0x00),
++	EXYNOS8895_PIN_BANK_EINTG(8, 0x020, "gpr1", 0x04),
++	EXYNOS8895_PIN_BANK_EINTG(6, 0x040, "gpr4", 0x08),
++};
++
++/* pin banks of exynos7570 pin-controller 4 (MIF) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks4[] __initconst = {
++	EXYNOS8895_PIN_BANK_EINTG(1, 0x000, "gpm0", 0x00),
++};
++
++/* pin banks of exynos7570 pin-controller 5 (NFC) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks5[] __initconst = {
++	EXYNOS8895_PIN_BANK_EINTG(4, 0x000, "gpc2", 0x00),
++};
++
++/* pin banks of exynos7570 pin-controller 6 (TOP) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks6[] __initconst = {
++	EXYNOS8895_PIN_BANK_EINTG(3, 0x000, "gpc0", 0x00),
++	EXYNOS8895_PIN_BANK_EINTG(4, 0x020, "gpc1", 0x04),
++	EXYNOS8895_PIN_BANK_EINTG(4, 0x040, "gpc4", 0x08),
++	EXYNOS8895_PIN_BANK_EINTG(7, 0x060, "gpd1", 0x0c),
++	EXYNOS8895_PIN_BANK_EINTG(3, 0x080, "gpe0", 0x10),
++	EXYNOS8895_PIN_BANK_EINTG(4, 0x0a0, "gpf0", 0x14),
++	EXYNOS8895_PIN_BANK_EINTG(2, 0x0c0, "gpf1", 0x18),
++	EXYNOS8895_PIN_BANK_EINTG(4, 0x0e0, "gpf3", 0x1c),
++};
++
++/* pin banks of exynos7570 pin-controller 7 (TOUCH) */
++static const struct samsung_pin_bank_data exynos7570_pin_banks7[] __initconst = {
++	EXYNOS8895_PIN_BANK_EINTG(3, 0x000, "gpc3", 0x00),
++	EXYNOS8895_PIN_BANK_EINTG(1, 0x020, "gpd2", 0x04),
++};
++
++static const struct samsung_pin_ctrl exynos7570_pin_ctrl[] __initconst = {
++	{
++		/* pin-controller instance 0 Alive data */
++		.pin_banks	= exynos7570_pin_banks0,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks0),
++		.eint_wkup_init = exynos_eint_wkup_init,
++		.suspend	= exynos_pinctrl_suspend,
++		.resume		= exynos_pinctrl_resume,
++	}, 	{
++		/* pin-controller instance 1 DISPAUD data */
++		.pin_banks	= exynos7570_pin_banks1,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks1),
++	}, 	{
++		/* pin-controller instance 2 ESE data */
++		.pin_banks	= exynos7570_pin_banks2,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks2),
++		.eint_gpio_init = exynos_eint_gpio_init,
++		.suspend	= exynos_pinctrl_suspend,
++		.resume		= exynos_pinctrl_resume,
++	}, 	{
++		/* pin-controller instance 3 FSYS data */
++		.pin_banks	= exynos7570_pin_banks3,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks3),
++		.eint_gpio_init = exynos_eint_gpio_init,
++		.suspend	= exynos_pinctrl_suspend,
++		.resume		= exynos_pinctrl_resume,
++	}, 	{
++		/* pin-controller instance 4 MIF data */
++		.pin_banks	= exynos7570_pin_banks4,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks4),
++		.eint_gpio_init = exynos_eint_gpio_init,
++		.suspend	= exynos_pinctrl_suspend,
++		.resume		= exynos_pinctrl_resume,
++	}, 	{
++		/* pin-controller instance 5 NFC data */
++		.pin_banks	= exynos7570_pin_banks5,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks5),
++		.eint_gpio_init = exynos_eint_gpio_init,
++		.suspend	= exynos_pinctrl_suspend,
++		.resume		= exynos_pinctrl_resume,
++	}, 	{
++		/* pin-controller instance 6 TOP data */
++		.pin_banks	= exynos7570_pin_banks6,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks6),
++		.eint_gpio_init = exynos_eint_gpio_init,
++		.suspend	= exynos_pinctrl_suspend,
++		.resume		= exynos_pinctrl_resume,
++	}, 	{
++		/* pin-controller instance 7 TOUCH data */
++		.pin_banks	= exynos7570_pin_banks7,
++		.nr_banks	= ARRAY_SIZE(exynos7570_pin_banks7),
++		.eint_gpio_init = exynos_eint_gpio_init,
++		.suspend	= exynos_pinctrl_suspend,
++		.resume		= exynos_pinctrl_resume,
++	},
++};
++
++const struct samsung_pinctrl_of_match_data exynos7570_of_data __initconst = {
++	.ctrl		= exynos7570_pin_ctrl,
++	.num_ctrl	= ARRAY_SIZE(exynos7570_pin_ctrl),
+ };
+ 
+ /* pin banks of exynos7870 pin-controller 0 (ALIVE) */
+diff --git a/drivers/pinctrl/samsung/pinctrl-samsung.c b/drivers/pinctrl/samsung/pinctrl-samsung.c
+--- a/drivers/pinctrl/samsung/pinctrl-samsung.c
++++ b/drivers/pinctrl/samsung/pinctrl-samsung.c
+@@ -1489,6 +1489,8 @@
+ 		.data = &exynos5433_of_data },
+ 	{ .compatible = "samsung,exynos7-pinctrl",
+ 		.data = &exynos7_of_data },
++	{ .compatible = "samsung,exynos7570-pinctrl",
++		.data = &exynos7570_of_data },
+ 	{ .compatible = "samsung,exynos7870-pinctrl",
+ 		.data = &exynos7870_of_data },
+ 	{ .compatible = "samsung,exynos7885-pinctrl",
+diff --git a/drivers/pinctrl/samsung/pinctrl-samsung.h b/drivers/pinctrl/samsung/pinctrl-samsung.h
+--- a/drivers/pinctrl/samsung/pinctrl-samsung.h
++++ b/drivers/pinctrl/samsung/pinctrl-samsung.h
+@@ -393,6 +393,7 @@
+ extern const struct samsung_pinctrl_of_match_data exynos5420_of_data;
+ extern const struct samsung_pinctrl_of_match_data exynos5433_of_data;
+ extern const struct samsung_pinctrl_of_match_data exynos7_of_data;
++extern const struct samsung_pinctrl_of_match_data exynos7570_of_data;
+ extern const struct samsung_pinctrl_of_match_data exynos7870_of_data;
+ extern const struct samsung_pinctrl_of_match_data exynos7885_of_data;
+ extern const struct samsung_pinctrl_of_match_data exynos850_of_data;
+diff --git a/drivers/soc/samsung/exynos-speedy.c b/drivers/soc/samsung/exynos-speedy.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/soc/samsung/exynos-speedy.c
+@@ -0,0 +1,562 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Samsung Exynos SPEEDY (Serial Protocol in an EffEctive Digital waY) master
++ *
++ * SPEEDY is the one-wire bus the AP uses to talk to its PMIC. Every transfer is
++ * run by the IP batcher: the driver loads a small program (opcode table plus
++ * payload words) that writes the SPEEDY registers, lets it run and then looks at
++ * the status. The 12-bit SPEEDY address is the slave block id (11:8) and the
++ * register number (7:0).
++ *
++ * Based on the downstream i2c-speedy driver:
++ * Copyright (C) 2015 Samsung Electronics Ltd.
++ * Youngmin Nam <youngmin.nam@samsung.com>
++ */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/iopoll.h>
++#include <linux/mod_devicetable.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/slab.h>
++#include <linux/soc/samsung/exynos-speedy.h>
++
++/* SPEEDY registers */
++#define SPEEDY_CTRL			0x000
++#define SPEEDY_FIFO_CTRL		0x004
++#define SPEEDY_CMD			0x008
++#define SPEEDY_INT_ENABLE		0x00c
++#define SPEEDY_INT_STATUS		0x010
++#define SPEEDY_TX_DATA			0x034
++#define SPEEDY_RX_DATA			0x038
++
++#define SPEEDY_CTRL_ENABLE		BIT(0)
++#define SPEEDY_CTRL_REMOTE_RESET_REQ	BIT(30)
++#define SPEEDY_CTRL_SW_RST		BIT(31)
++#define SPEEDY_CTRL_RESET_VAL		0x30050
++
++#define SPEEDY_FIFO_RX_TRIGGER(x)	((x) << 0)
++#define SPEEDY_FIFO_TX_TRIGGER(x)	((x) << 8)
++#define SPEEDY_FIFO_RESET		BIT(31)
++
++#define SPEEDY_CMD_BURST_LEN(x)		((x) << 0)
++#define SPEEDY_CMD_BURST_INCR		(1 << 5)
++#define SPEEDY_CMD_ADDRESS(x)		(((x) & 0xfff) << 7)
++#define SPEEDY_CMD_ACCESS_RANDOM	BIT(19)
++#define SPEEDY_CMD_WRITE		BIT(20)
++
++/* SPEEDY_INT_ENABLE / SPEEDY_INT_STATUS */
++#define SPEEDY_INT_TRANSFER_DONE	BIT(0)
++#define SPEEDY_INT_TIMEOUT_CMD		BIT(1)
++#define SPEEDY_INT_TIMEOUT_STANDBY	BIT(2)
++#define SPEEDY_INT_TIMEOUT_DATA		BIT(3)
++#define SPEEDY_INT_TX_ALMOST_EMPTY	BIT(4)
++#define SPEEDY_INT_RX_ALMOST_FULL	BIT(8)
++#define SPEEDY_INT_RX_FIFO_TRAILER	BIT(9)
++#define SPEEDY_INT_RX_MODEBIT_ERR	BIT(16)
++#define SPEEDY_INT_RX_GLITCH_ERR	BIT(17)
++#define SPEEDY_INT_RX_ENDBIT_ERR	BIT(18)
++#define SPEEDY_INT_TX_LINE_BUSY_ERR	BIT(20)
++#define SPEEDY_INT_TX_STOPBIT_ERR	BIT(21)
++
++#define SPEEDY_FIFO_EMPTY		BIT(6)
++
++/* IP batcher registers */
++#define BATCHER_CON			0x500
++#define BATCHER_STATE			0x504
++#define BATCHER_INT_EN			0x508
++#define BATCHER_FSM_UNEXPEN		0x50c
++#define BATCHER_FSM_TXEN		0x510
++#define BATCHER_FSM_RXFIFO		0x514
++#define BATCHER_FSM_CON			0x518
++#define BATCHER_OPCODE			0x600
++#define BATCHER_PAYLOAD			0x1000
++#define BATCHER_PAYLOAD_END		0x1060
++#define BATCHER_IP_INT_STATUS		0x520
++#define BATCHER_SEMA_REL		0x200
++
++#define BATCHER_CON_ENABLE		BIT(0)
++#define BATCHER_CON_DEDICATED_APB	BIT(1)
++#define BATCHER_CON_START		BIT(4)
++#define BATCHER_CON_IP_SW_RST		BIT(6)
++#define BATCHER_CON_SEMA_SW_RST		BIT(7)
++#define BATCHER_CON_SW_RESET		BIT(31)
++
++#define BATCHER_STATE_COMPLETE		BIT(0)
++#define BATCHER_STATE_UNEXPECTED_IRQ	BIT(1)
++#define BATCHER_STATE_IDLE		BIT(3)
++#define BATCHER_STATE_INIT		BIT(4)
++#define BATCHER_STATE_WAIT_INT		BIT(7)
++#define BATCHER_STATE_SEMA_LOCKED	BIT(20)
++
++#define BATCHER_INT_ENABLE		BIT(0)
++#define BATCHER_FSM_DISABLE_STOP_CMD	BIT(0)
++
++#define BATCHER_OPCODE_END		0xff
++#define BATCHER_OPCODE_EMPTY		0xffffffff
++#define BATCHER_MAX_PAYLOAD		((BATCHER_PAYLOAD_END - BATCHER_PAYLOAD) / 4 + 1)
++
++#define SPEEDY_TIMEOUT_US		500000
++#define SPEEDY_SRP_TRIES		3
++#define SPEEDY_XFER_TRIES		3
++#define SPEEDY_MAX_BURST		16
++
++#define SPEEDY_ERR_MASK			(SPEEDY_INT_TIMEOUT_CMD | SPEEDY_INT_TIMEOUT_STANDBY | \
++					 SPEEDY_INT_TIMEOUT_DATA | SPEEDY_INT_RX_MODEBIT_ERR | \
++					 SPEEDY_INT_RX_GLITCH_ERR | SPEEDY_INT_RX_ENDBIT_ERR | \
++					 SPEEDY_INT_TX_LINE_BUSY_ERR)
++
++struct exynos_speedy {
++	struct device *dev;
++	void __iomem *regs;
++	struct mutex lock;
++
++	/* batcher program under construction */
++	u32 opcodes;
++	unsigned int op_idx;
++	unsigned int op_reg;
++	unsigned int payload;
++
++	bool always_irq_high;
++	bool is_srp;
++};
++
++struct exynos_speedy_regmap {
++	struct exynos_speedy *speedy;
++	unsigned int blkid;
++};
++
++static void speedy_prog_reset(struct exynos_speedy *s)
++{
++	s->opcodes = BATCHER_OPCODE_EMPTY;
++	s->op_idx = 0;
++	s->op_reg = 0;
++	s->payload = 0;
++}
++
++/* queue "write @val to SPEEDY register @reg" (or, for RX_DATA, a read slot) */
++static void speedy_prog_add(struct exynos_speedy *s, u32 val, u32 reg)
++{
++	if (BATCHER_PAYLOAD + s->payload * 4 > BATCHER_PAYLOAD_END) {
++		dev_err(s->dev, "batcher program too long\n");
++		return;
++	}
++
++	s->opcodes &= ~(0xffU << (8 * s->op_idx));
++	s->opcodes |= reg << (8 * s->op_idx);
++	writel(s->opcodes, s->regs + BATCHER_OPCODE + s->op_reg * 4);
++	writel(val, s->regs + BATCHER_PAYLOAD + s->payload * 4);
++	s->op_idx++;
++	s->payload++;
++
++	if (s->op_idx == 4) {
++		s->op_idx = 0;
++		s->op_reg++;
++		s->opcodes = BATCHER_OPCODE_EMPTY;
++	}
++}
++
++static void speedy_batcher_con(struct exynos_speedy *s, u32 set, u32 clear)
++{
++	u32 v = readl(s->regs + BATCHER_CON);
++
++	writel((v & ~clear) | set, s->regs + BATCHER_CON);
++}
++
++static u32 speedy_err_bits(struct exynos_speedy *s)
++{
++	u32 mask = SPEEDY_ERR_MASK;
++
++	if (!s->is_srp)
++		mask |= SPEEDY_INT_TX_STOPBIT_ERR;
++	return mask;
++}
++
++static void speedy_set_cmd(struct exynos_speedy *s, bool write, u16 addr,
++			   bool burst, unsigned int len)
++{
++	u32 fifo = SPEEDY_FIFO_RESET;
++	u32 cmd = SPEEDY_CMD_ADDRESS(addr);
++	u32 inten = SPEEDY_INT_TIMEOUT_CMD | SPEEDY_INT_TIMEOUT_STANDBY |
++		    SPEEDY_INT_TIMEOUT_DATA;
++
++	if (burst) {
++		cmd |= SPEEDY_CMD_BURST_INCR | SPEEDY_CMD_BURST_LEN(len - 1);
++		if (s->always_irq_high) {
++			/* keep the IP interrupt high or the batcher times out */
++			if (!write)
++				fifo |= SPEEDY_FIFO_RX_TRIGGER(len) | SPEEDY_FIFO_TX_TRIGGER(16);
++			else
++				fifo |= SPEEDY_FIFO_RX_TRIGGER(0) | SPEEDY_FIFO_TX_TRIGGER(1);
++		} else {
++			fifo |= SPEEDY_FIFO_RX_TRIGGER(len) | SPEEDY_FIFO_TX_TRIGGER(1);
++		}
++	} else {
++		cmd |= SPEEDY_CMD_ACCESS_RANDOM;
++		fifo |= SPEEDY_FIFO_RX_TRIGGER(1) | SPEEDY_FIFO_TX_TRIGGER(1);
++	}
++
++	speedy_prog_add(s, fifo, SPEEDY_FIFO_CTRL);
++
++	if (!write) {
++		inten |= SPEEDY_INT_RX_ALMOST_FULL | SPEEDY_INT_RX_FIFO_TRAILER |
++			 SPEEDY_INT_RX_MODEBIT_ERR | SPEEDY_INT_RX_GLITCH_ERR |
++			 SPEEDY_INT_RX_ENDBIT_ERR;
++		if (s->always_irq_high)
++			inten |= SPEEDY_INT_TX_ALMOST_EMPTY;
++	} else {
++		cmd |= SPEEDY_CMD_WRITE;
++		inten |= SPEEDY_INT_TRANSFER_DONE | SPEEDY_INT_TX_ALMOST_EMPTY |
++			 SPEEDY_INT_TX_LINE_BUSY_ERR;
++		if (!s->is_srp)
++			inten |= SPEEDY_INT_TX_STOPBIT_ERR;
++		if (s->always_irq_high)
++			inten |= SPEEDY_INT_RX_ALMOST_FULL;
++	}
++
++	speedy_prog_add(s, 0xffffffff, SPEEDY_INT_STATUS);
++	speedy_prog_add(s, inten, SPEEDY_INT_ENABLE);
++	speedy_prog_add(s, cmd, SPEEDY_CMD);
++}
++
++static void speedy_prog_finish(struct exynos_speedy *s)
++{
++	speedy_prog_add(s, 0, BATCHER_OPCODE_END);
++}
++
++static void speedy_program_fsm(struct exynos_speedy *s)
++{
++	u32 unexp = SPEEDY_ERR_MASK;
++
++	if (!s->is_srp)
++		unexp |= SPEEDY_INT_TX_STOPBIT_ERR;
++
++	/* interrupts that count as errors, as TX events, and the RX FIFO empty flag */
++	writel(unexp, s->regs + BATCHER_FSM_UNEXPEN);
++	writel(SPEEDY_INT_TRANSFER_DONE | SPEEDY_INT_TX_ALMOST_EMPTY,
++	       s->regs + BATCHER_FSM_TXEN);
++	writel(SPEEDY_FIFO_EMPTY, s->regs + BATCHER_FSM_RXFIFO);
++	writel(BATCHER_FSM_DISABLE_STOP_CMD, s->regs + BATCHER_FSM_CON);
++}
++
++/* batcher state once it finished or hit a real error, 0 while still running */
++static u32 speedy_run_state(struct exynos_speedy *s)
++{
++	u32 state = readl(s->regs + BATCHER_STATE);
++
++	if (state & BATCHER_STATE_COMPLETE)
++		return state;
++	if ((state & BATCHER_STATE_UNEXPECTED_IRQ) &&
++	    (readl(s->regs + BATCHER_IP_INT_STATUS) & speedy_err_bits(s)))
++		return state;
++	return 0;
++}
++
++static int speedy_run(struct exynos_speedy *s)
++{
++	u32 state;
++	int ret;
++
++	speedy_prog_finish(s);
++	speedy_program_fsm(s);
++
++	/* the batcher interrupt is only to wake the IP, completion is polled */
++	writel(readl(s->regs + BATCHER_INT_EN) | BATCHER_INT_ENABLE, s->regs + BATCHER_INT_EN);
++	speedy_batcher_con(s, BATCHER_CON_START, 0);
++
++	ret = read_poll_timeout_atomic(speedy_run_state, state, state, 10,
++				       SPEEDY_TIMEOUT_US, false, s);
++	writel(readl(s->regs + BATCHER_INT_EN) & ~BATCHER_INT_ENABLE, s->regs + BATCHER_INT_EN);
++
++	if (ret) {
++		dev_err(s->dev, "batcher operation timeout\n");
++		return -ETIMEDOUT;
++	}
++
++	if (readl(s->regs + BATCHER_IP_INT_STATUS) & speedy_err_bits(s)) {
++		dev_err(s->dev, "speedy timeout or bus error (state %#x)\n", state);
++		ret = -EIO;
++	}
++
++	if (state & BATCHER_STATE_COMPLETE)
++		writel(state | BATCHER_STATE_COMPLETE, s->regs + BATCHER_STATE);
++
++	return ret;
++}
++
++static void speedy_batcher_idle(struct exynos_speedy *s)
++{
++	writel(0, s->regs + BATCHER_CON);
++}
++
++static void speedy_batcher_enable(struct exynos_speedy *s)
++{
++	speedy_batcher_con(s, BATCHER_CON_ENABLE | BATCHER_CON_DEDICATED_APB, 0);
++}
++
++static void speedy_batcher_swreset(struct exynos_speedy *s)
++{
++	speedy_batcher_con(s, BATCHER_CON_SW_RESET, 0);
++	speedy_batcher_con(s, 0, BATCHER_CON_SW_RESET);
++}
++
++static void speedy_ctrl_swreset(struct exynos_speedy *s)
++{
++	writel(readl(s->regs + SPEEDY_CTRL) | SPEEDY_CTRL_SW_RST, s->regs + SPEEDY_CTRL);
++	udelay(10);
++}
++
++static void speedy_wait_batcher_idle(struct exynos_speedy *s)
++{
++	u32 state;
++
++	if (readl_poll_timeout_atomic(s->regs + BATCHER_STATE, state,
++				      state & (BATCHER_STATE_IDLE | BATCHER_STATE_INIT),
++				      10, SPEEDY_TIMEOUT_US))
++		dev_err(s->dev, "timeout waiting for batcher idle\n");
++}
++
++/* bring the batcher and the SPEEDY IP back after a failed transfer */
++static void speedy_recover(struct exynos_speedy *s)
++{
++	u32 state = readl(s->regs + BATCHER_STATE);
++
++	if (state & BATCHER_STATE_SEMA_LOCKED) {
++		if (state & BATCHER_STATE_WAIT_INT) {
++			speedy_batcher_con(s, BATCHER_CON_IP_SW_RST, 0);
++			udelay(10);
++		} else {
++			speedy_ctrl_swreset(s);
++		}
++
++		udelay(100);
++		if (!(readl(s->regs + BATCHER_STATE) & BATCHER_STATE_INIT)) {
++			speedy_batcher_con(s, BATCHER_CON_SEMA_SW_RST, 0);
++			speedy_batcher_con(s, 0, BATCHER_CON_SEMA_SW_RST);
++			udelay(100);
++			speedy_batcher_swreset(s);
++			speedy_wait_batcher_idle(s);
++		}
++		writel(1, s->regs + BATCHER_SEMA_REL);
++	} else {
++		speedy_batcher_swreset(s);
++	}
++
++	speedy_wait_batcher_idle(s);
++}
++
++/* send the PMIC a remote reset request so it drops any half-finished packet */
++static void speedy_remote_reset(struct exynos_speedy *s)
++{
++	u32 ctrl;
++	int i, ret;
++
++	for (i = 0; i < SPEEDY_SRP_TRIES; i++) {
++		ctrl = SPEEDY_CTRL_RESET_VAL | SPEEDY_CTRL_ENABLE;
++
++		speedy_batcher_idle(s);
++		speedy_batcher_enable(s);
++		speedy_prog_reset(s);
++		s->is_srp = true;
++
++		speedy_set_cmd(s, true, 0, false, 0);
++		speedy_prog_add(s, ctrl | SPEEDY_CTRL_REMOTE_RESET_REQ, SPEEDY_CTRL);
++		speedy_prog_add(s, 0, SPEEDY_TX_DATA);
++		speedy_prog_add(s, ctrl, SPEEDY_CTRL);
++
++		ret = speedy_run(s);
++		s->is_srp = false;
++		speedy_batcher_idle(s);
++		if (!ret)
++			return;
++
++		speedy_recover(s);
++	}
++}
++
++/* one random/burst access of @len bytes */
++static int speedy_xfer_once(struct exynos_speedy *s, bool write, u16 addr,
++			    u8 *buf, unsigned int len)
++{
++	unsigned int rx_payload = 0, i;
++	int ret;
++
++	speedy_prog_reset(s);
++	speedy_batcher_idle(s);
++	speedy_batcher_enable(s);
++
++	speedy_prog_add(s, SPEEDY_CTRL_RESET_VAL | SPEEDY_CTRL_ENABLE, SPEEDY_CTRL);
++	speedy_set_cmd(s, write, addr, len > 1, len);
++
++	if (!write) {
++		rx_payload = s->payload;
++		for (i = 0; i < len; i++)
++			speedy_prog_add(s, 0x77, SPEEDY_RX_DATA);
++	} else {
++		u32 inten;
++
++		for (i = 0; i < len; i++)
++			speedy_prog_add(s, buf[i], SPEEDY_TX_DATA);
++
++		/* a pending TX_ALMOST_EMPTY would hang the batcher after the last byte */
++		inten = SPEEDY_INT_TIMEOUT_CMD | SPEEDY_INT_TIMEOUT_STANDBY |
++			SPEEDY_INT_TIMEOUT_DATA | SPEEDY_INT_TRANSFER_DONE |
++			SPEEDY_INT_TX_LINE_BUSY_ERR | SPEEDY_INT_TX_STOPBIT_ERR;
++		if (s->always_irq_high)
++			inten |= SPEEDY_INT_RX_ALMOST_FULL;
++		speedy_prog_add(s, inten, SPEEDY_INT_ENABLE);
++	}
++
++	ret = speedy_run(s);
++	if (!ret) {
++		for (i = 0; !write && i < len; i++)
++			buf[i] = readl(s->regs + BATCHER_PAYLOAD + (rx_payload + i) * 4);
++		speedy_batcher_idle(s);
++		return 0;
++	}
++
++	dev_err(s->dev, "%s of %u byte(s) at %#x failed\n", write ? "write" : "read", len, addr);
++	speedy_batcher_idle(s);
++	speedy_recover(s);
++	speedy_remote_reset(s);
++	udelay(1);
++	return ret;
++}
++
++static int speedy_xfer(struct exynos_speedy *s, bool write, u16 addr, u8 *buf,
++		       unsigned int len)
++{
++	int ret = 0, i;
++
++	mutex_lock(&s->lock);
++	for (i = 0; i < SPEEDY_XFER_TRIES; i++) {
++		ret = speedy_xfer_once(s, write, addr, buf, len);
++		if (!ret)
++			break;
++		udelay(100);
++	}
++	mutex_unlock(&s->lock);
++
++	return ret;
++}
++
++static int speedy_regmap_write(void *context, const void *data, size_t count)
++{
++	struct exynos_speedy_regmap *ctx = context;
++	u8 buf[SPEEDY_MAX_BURST];
++	const u8 *d = data;
++
++	if (count < 2 || count - 1 > SPEEDY_MAX_BURST)
++		return -EINVAL;
++
++	memcpy(buf, d + 1, count - 1);
++	return speedy_xfer(ctx->speedy, true, (ctx->blkid << 8) | d[0], buf, count - 1);
++}
++
++static int speedy_regmap_read(void *context, const void *reg, size_t reg_size,
++			      void *val, size_t val_size)
++{
++	struct exynos_speedy_regmap *ctx = context;
++
++	if (reg_size != 1 || !val_size || val_size > SPEEDY_MAX_BURST)
++		return -EINVAL;
++
++	return speedy_xfer(ctx->speedy, false, (ctx->blkid << 8) | *(const u8 *)reg,
++			   val, val_size);
++}
++
++static const struct regmap_bus speedy_regmap_bus = {
++	.write = speedy_regmap_write,
++	.read = speedy_regmap_read,
++	.max_raw_read = SPEEDY_MAX_BURST,
++	.max_raw_write = SPEEDY_MAX_BURST,
++};
++
++static const struct regmap_config speedy_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = 0xff,
++};
++
++struct regmap *devm_exynos_speedy_regmap(struct device *dev, unsigned int blkid)
++{
++	struct exynos_speedy_regmap *ctx;
++	struct regmap_config config = speedy_regmap_config;
++
++	if (blkid > 0xf)
++		return ERR_PTR(-EINVAL);
++
++	ctx = devm_kzalloc(dev, sizeof(*ctx), GFP_KERNEL);
++	if (!ctx)
++		return ERR_PTR(-ENOMEM);
++
++	ctx->speedy = dev_get_drvdata(dev->parent);
++	if (!ctx->speedy)
++		return ERR_PTR(-EPROBE_DEFER);
++	ctx->blkid = blkid;
++
++	config.name = devm_kasprintf(dev, GFP_KERNEL, "blk%u", blkid);
++	if (!config.name)
++		return ERR_PTR(-ENOMEM);
++
++	return devm_regmap_init(dev, &speedy_regmap_bus, ctx, &config);
++}
++EXPORT_SYMBOL_GPL(devm_exynos_speedy_regmap);
++
++static int exynos_speedy_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct exynos_speedy *s;
++	struct clk_bulk_data *clks;
++	int ret;
++
++	s = devm_kzalloc(dev, sizeof(*s), GFP_KERNEL);
++	if (!s)
++		return -ENOMEM;
++
++	s->dev = dev;
++	mutex_init(&s->lock);
++	s->always_irq_high = of_property_read_bool(dev->of_node, "samsung,always-interrupt-high");
++
++	s->regs = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(s->regs))
++		return PTR_ERR(s->regs);
++
++	ret = devm_clk_bulk_get_all_enabled(dev, &clks);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "cannot enable clocks\n");
++
++	/* the bootloader may have left the IP in any state */
++	writel(0xffffffff, s->regs + SPEEDY_INT_STATUS);
++	speedy_ctrl_swreset(s);
++	writel(1, s->regs + BATCHER_SEMA_REL);
++	speedy_batcher_swreset(s);
++
++	platform_set_drvdata(pdev, s);
++
++	return devm_of_platform_populate(dev);
++}
++
++static const struct of_device_id exynos_speedy_of_match[] = {
++	{ .compatible = "samsung,exynos7570-speedy" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, exynos_speedy_of_match);
++
++static struct platform_driver exynos_speedy_driver = {
++	.probe = exynos_speedy_probe,
++	.driver = {
++		.name = "exynos-speedy",
++		.of_match_table = exynos_speedy_of_match,
++	},
++};
++module_platform_driver(exynos_speedy_driver);
++
++MODULE_DESCRIPTION("Samsung Exynos SPEEDY PMIC bus driver");
++MODULE_LICENSE("GPL");
+diff --git a/include/linux/soc/samsung/exynos-speedy.h b/include/linux/soc/samsung/exynos-speedy.h
+new file mode 100644
+--- /dev/null
++++ b/include/linux/soc/samsung/exynos-speedy.h
+@@ -0,0 +1,22 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Samsung Exynos SPEEDY (Serial Protocol in an EffEctive Digital waY)
++ * one-wire PMIC bus
++ */
++
++#ifndef __LINUX_SOC_SAMSUNG_EXYNOS_SPEEDY_H
++#define __LINUX_SOC_SAMSUNG_EXYNOS_SPEEDY_H
++
++struct device;
++struct regmap;
++
++/**
++ * devm_exynos_speedy_regmap - 8-bit register map of one SPEEDY slave block
++ * @dev: child device sitting below the SPEEDY controller node
++ * @blkid: 4-bit block id, forms bits 11:8 of the 12-bit SPEEDY address
++ *
++ * A SPEEDY slave exposes up to 16 blocks of 256 registers each.
++ */
++struct regmap *devm_exynos_speedy_regmap(struct device *dev, unsigned int blkid);
++
++#endif
+diff --git a/drivers/mfd/s2mpu06.c b/drivers/mfd/s2mpu06.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/mfd/s2mpu06.c
+@@ -0,0 +1,195 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * MFD core of the Samsung S2MPU06 PMIC on a SPEEDY bus
++ *
++ * The PMIC keeps one level-low interrupt line for all its functions. The top
++ * block's INTSRC says which function raised it; only the PMIC block's INT1..3
++ * are handled here (as a regmap-irq chip), the charger, fuel gauge and codec
++ * sources are only acknowledged by reading their status registers (which
++ * clears them) until their drivers exist.
++ */
++
++#include <linux/interrupt.h>
++#include <linux/mfd/core.h>
++#include <linux/mfd/samsung/s2mpu06.h>
++#include <linux/mod_devicetable.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/soc/samsung/exynos-speedy.h>
++
++#define S2MPU06_TOP_PMICID		0x00
++#define S2MPU06_TOP_INTSRC		0x05
++
++#define S2MPU06_INTSRC_PMIC		BIT(0)
++#define S2MPU06_INTSRC_CODEC		BIT(1)
++#define S2MPU06_INTSRC_CHG		BIT(2)
++#define S2MPU06_INTSRC_FG		BIT(4)
++
++#define S2MPU06_PMIC_INT1		0x00
++#define S2MPU06_PMIC_INT1M		0x03
++#define S2MPU06_NUM_IRQ_REGS		3
++
++#define S2MPU06_CHG_INT1		0x00	/* INT1..3 and PMIC_INT, read to clear */
++#define S2MPU06_CHG_NUM_INT		4
++#define S2MPU06_FG_IRQ_INT		0x02
++#define S2MPU06_CODEC_INT1		0x01	/* INT1..3, read to clear */
++
++#define S2MPU06_IRQ(_irq, _reg, _bit)	\
++	[_irq] = { .reg_offset = (_reg), .mask = BIT(_bit) }
++
++static const struct regmap_irq s2mpu06_irqs[] = {
++	S2MPU06_IRQ(S2MPU06_IRQ_PWRONF, 0, 0),
++	S2MPU06_IRQ(S2MPU06_IRQ_PWRONR, 0, 1),
++	S2MPU06_IRQ(S2MPU06_IRQ_JIGONBF, 0, 2),
++	S2MPU06_IRQ(S2MPU06_IRQ_JIGONBR, 0, 3),
++	S2MPU06_IRQ(S2MPU06_IRQ_ACOKBF, 0, 4),
++	S2MPU06_IRQ(S2MPU06_IRQ_ACOKBR, 0, 5),
++	S2MPU06_IRQ(S2MPU06_IRQ_PWRON1S, 0, 6),
++	S2MPU06_IRQ(S2MPU06_IRQ_MRB, 0, 7),
++	S2MPU06_IRQ(S2MPU06_IRQ_RTC60S, 1, 0),
++	S2MPU06_IRQ(S2MPU06_IRQ_RTCA1, 1, 1),
++	S2MPU06_IRQ(S2MPU06_IRQ_RTCA0, 1, 2),
++	S2MPU06_IRQ(S2MPU06_IRQ_SMPL, 1, 3),
++	S2MPU06_IRQ(S2MPU06_IRQ_RTC1S, 1, 4),
++	S2MPU06_IRQ(S2MPU06_IRQ_WTSR, 1, 5),
++	S2MPU06_IRQ(S2MPU06_IRQ_WRSTB, 1, 7),
++	S2MPU06_IRQ(S2MPU06_IRQ_120C, 2, 0),
++	S2MPU06_IRQ(S2MPU06_IRQ_140C, 2, 1),
++	S2MPU06_IRQ(S2MPU06_IRQ_TSD, 2, 2),
++};
++
++/* runs with the IRQ line asserted, before the PMIC block's INT1..3 are read */
++static int s2mpu06_irq_pre(void *data)
++{
++	struct s2mpu06 *s2m = data;
++	u8 buf[S2MPU06_CHG_NUM_INT];
++	unsigned int src, ignored;
++	int ret;
++
++	ret = regmap_read(s2m->top, S2MPU06_TOP_INTSRC, &src);
++	if (ret)
++		return ret;
++
++	if ((src & S2MPU06_INTSRC_CHG) && s2m->chg) {
++		ret = regmap_bulk_read(s2m->chg, S2MPU06_CHG_INT1, buf, S2MPU06_CHG_NUM_INT);
++		if (ret)
++			return ret;
++	}
++	if ((src & S2MPU06_INTSRC_FG) && s2m->fg) {
++		ret = regmap_read(s2m->fg, S2MPU06_FG_IRQ_INT, &ignored);
++		if (ret)
++			return ret;
++	}
++	if ((src & S2MPU06_INTSRC_CODEC) && s2m->codec) {
++		ret = regmap_bulk_read(s2m->codec, S2MPU06_CODEC_INT1, buf, 3);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static const struct regmap_irq_chip s2mpu06_irq_chip = {
++	.name = "s2mpu06",
++	.status_base = S2MPU06_PMIC_INT1,
++	.mask_base = S2MPU06_PMIC_INT1M,
++	.num_regs = S2MPU06_NUM_IRQ_REGS,
++	.irqs = s2mpu06_irqs,
++	.num_irqs = ARRAY_SIZE(s2mpu06_irqs),
++	.handle_pre_irq = s2mpu06_irq_pre,
++};
++
++static const struct resource s2mpu06_pwrkey_res[] = {
++	DEFINE_RES_IRQ_NAMED(S2MPU06_IRQ_PWRONF, "pwronf"),
++	DEFINE_RES_IRQ_NAMED(S2MPU06_IRQ_PWRONR, "pwronr"),
++};
++
++static const struct mfd_cell s2mpu06_cells[] = {
++	{
++		.name = "s2mpu06-pwrkey",
++		.num_resources = ARRAY_SIZE(s2mpu06_pwrkey_res),
++		.resources = s2mpu06_pwrkey_res,
++	},
++};
++
++static int s2mpu06_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct s2mpu06 *s2m;
++	unsigned int id;
++	int irq, ret;
++
++	s2m = devm_kzalloc(dev, sizeof(*s2m), GFP_KERNEL);
++	if (!s2m)
++		return -ENOMEM;
++	s2m->dev = dev;
++
++	s2m->top = devm_exynos_speedy_regmap(dev, S2MPU06_BLK_TOP);
++	if (IS_ERR(s2m->top))
++		return dev_err_probe(dev, PTR_ERR(s2m->top), "cannot get TOP regmap\n");
++
++	s2m->pmic = devm_exynos_speedy_regmap(dev, S2MPU06_BLK_PMIC);
++	if (IS_ERR(s2m->pmic))
++		return dev_err_probe(dev, PTR_ERR(s2m->pmic), "cannot get PMIC regmap\n");
++
++	/* these only exist to acknowledge interrupts, so failing to get them is harmless */
++	s2m->chg = devm_exynos_speedy_regmap(dev, S2MPU06_BLK_CHG);
++	if (IS_ERR(s2m->chg))
++		s2m->chg = NULL;
++	s2m->fg = devm_exynos_speedy_regmap(dev, S2MPU06_BLK_FG);
++	if (IS_ERR(s2m->fg))
++		s2m->fg = NULL;
++	s2m->codec = devm_exynos_speedy_regmap(dev, S2MPU06_BLK_CODEC);
++	if (IS_ERR(s2m->codec))
++		s2m->codec = NULL;
++
++	ret = regmap_read(s2m->top, S2MPU06_TOP_PMICID, &id);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot read the PMIC id\n");
++	dev_info(dev, "S2MPU06 PMIC id %#x\n", id);
++
++	platform_set_drvdata(pdev, s2m);
++
++	irq = platform_get_irq(pdev, 0);
++	if (irq < 0)
++		return irq;
++
++	/* the chip's irq_pre callback needs the context, so build it per device */
++	{
++		struct regmap_irq_chip *chip;
++
++		chip = devm_kmemdup(dev, &s2mpu06_irq_chip, sizeof(*chip), GFP_KERNEL);
++		if (!chip)
++			return -ENOMEM;
++		chip->irq_drv_data = s2m;
++		ret = devm_regmap_add_irq_chip(dev, s2m->pmic, irq,
++					       IRQF_ONESHOT | IRQF_TRIGGER_LOW, 0,
++					       chip, &s2m->irq_data);
++	}
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot add the irq chip\n");
++
++	return devm_mfd_add_devices(dev, PLATFORM_DEVID_AUTO, s2mpu06_cells,
++				    ARRAY_SIZE(s2mpu06_cells), NULL, 0,
++				    regmap_irq_get_domain(s2m->irq_data));
++}
++
++static const struct of_device_id s2mpu06_of_match[] = {
++	{ .compatible = "samsung,s2mpu06-pmic" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, s2mpu06_of_match);
++
++static struct platform_driver s2mpu06_driver = {
++	.probe = s2mpu06_probe,
++	.driver = {
++		.name = "s2mpu06",
++		.of_match_table = s2mpu06_of_match,
++	},
++};
++module_platform_driver(s2mpu06_driver);
++
++MODULE_DESCRIPTION("Samsung S2MPU06 PMIC core driver");
++MODULE_LICENSE("GPL");
+diff --git a/include/linux/mfd/samsung/s2mpu06.h b/include/linux/mfd/samsung/s2mpu06.h
+new file mode 100644
+--- /dev/null
++++ b/include/linux/mfd/samsung/s2mpu06.h
+@@ -0,0 +1,58 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Samsung S2MPU06 PMIC on a SPEEDY bus
++ */
++
++#ifndef __LINUX_MFD_S2MPU06_H
++#define __LINUX_MFD_S2MPU06_H
++
++struct device;
++struct regmap;
++
++/* SPEEDY block ids of the S2MPU06's functions */
++#define S2MPU06_BLK_TOP		0
++#define S2MPU06_BLK_PMIC	1
++#define S2MPU06_BLK_RTC		2
++#define S2MPU06_BLK_CODEC	3
++#define S2MPU06_BLK_CHG		4
++#define S2MPU06_BLK_FG		5
++#define S2MPU06_BLK_FLED	6
++
++/* PMIC interrupts (INT1..INT3 of the PMIC block), as hwirq numbers */
++enum s2mpu06_irq {
++	S2MPU06_IRQ_PWRONF,
++	S2MPU06_IRQ_PWRONR,
++	S2MPU06_IRQ_JIGONBF,
++	S2MPU06_IRQ_JIGONBR,
++	S2MPU06_IRQ_ACOKBF,
++	S2MPU06_IRQ_ACOKBR,
++	S2MPU06_IRQ_PWRON1S,
++	S2MPU06_IRQ_MRB,
++
++	S2MPU06_IRQ_RTC60S,
++	S2MPU06_IRQ_RTCA1,
++	S2MPU06_IRQ_RTCA0,
++	S2MPU06_IRQ_SMPL,
++	S2MPU06_IRQ_RTC1S,
++	S2MPU06_IRQ_WTSR,
++	S2MPU06_IRQ_WRSTB,
++
++	S2MPU06_IRQ_120C,
++	S2MPU06_IRQ_140C,
++	S2MPU06_IRQ_TSD,
++
++	S2MPU06_IRQ_NR,
++};
++
++/* data the MFD core shares with its cells through the parent's drvdata */
++struct s2mpu06 {
++	struct device *dev;
++	struct regmap *top;
++	struct regmap *pmic;
++	struct regmap *chg;
++	struct regmap *fg;
++	struct regmap *codec;
++	struct regmap_irq_chip_data *irq_data;
++};
++
++#endif
+diff --git a/drivers/input/misc/s2mpu06-pwrkey.c b/drivers/input/misc/s2mpu06-pwrkey.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/input/misc/s2mpu06-pwrkey.c
+@@ -0,0 +1,112 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Power key of the Samsung S2MPU06 PMIC
++ *
++ * SM-G570F OEM contract: PWRONR (INT1 bit1) is pressed, PWRONF (bit0)
++ * is released. These are PMIC events, not the shared GPIO interrupt level.
++ */
++
++#include <linux/bitops.h>
++#include <linux/input.h>
++#include <linux/mfd/samsung/s2mpu06.h>
++#include <linux/regmap.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++
++static irqreturn_t s2mpu06_pwrkey_press(int irq, void *data)
++{
++	struct input_dev *input = data;
++
++	input_report_key(input, KEY_POWER, 1);
++	input_sync(input);
++
++	return IRQ_HANDLED;
++}
++
++static irqreturn_t s2mpu06_pwrkey_release(int irq, void *data)
++{
++	struct input_dev *input = data;
++
++	input_report_key(input, KEY_POWER, 0);
++	input_sync(input);
++
++	return IRQ_HANDLED;
++}
++
++/* Checked held-state synchronization whenever an evdev consumer opens. */
++static int s2mpu06_pwrkey_open(struct input_dev *input)
++{
++	struct s2mpu06 *s2m = input_get_drvdata(input);
++	unsigned int status;
++	int ret;
++
++	ret = regmap_read(s2m->pmic, 0x06, &status); /* PMIC STATUS1 */
++	if (ret)
++		return ret;
++	input_report_key(input, KEY_POWER, !!(status & BIT(0)));
++	input_sync(input);
++	return 0;
++}
++
++static int s2mpu06_pwrkey_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct input_dev *input;
++	struct s2mpu06 *s2m = dev_get_drvdata(dev->parent);
++	int irq_f, irq_r, ret;
++
++	irq_f = platform_get_irq_byname(pdev, "pwronf");
++	if (irq_f < 0)
++		return irq_f;
++	irq_r = platform_get_irq_byname(pdev, "pwronr");
++	if (irq_r < 0)
++		return irq_r;
++
++	input = devm_input_allocate_device(dev);
++	if (!input)
++		return -ENOMEM;
++
++	if (!s2m || !s2m->pmic)
++		return -EPROBE_DEFER;
++	input_set_drvdata(input, s2m);
++	input->open = s2mpu06_pwrkey_open;
++	input->name = "s2mpu06-pwrkey";
++	input->phys = "s2mpu06-pwrkey/input0";
++	input_set_capability(input, EV_KEY, KEY_POWER);
++
++	ret = devm_request_threaded_irq(dev, irq_f, NULL, s2mpu06_pwrkey_release,
++					IRQF_ONESHOT, "pwronf", input);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot request PWRONF release irq\n");
++
++	ret = devm_request_threaded_irq(dev, irq_r, NULL, s2mpu06_pwrkey_press,
++					IRQF_ONESHOT, "pwronr", input);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot request PWRONR press irq\n");
++
++	ret = input_register_device(input);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot register the input device\n");
++
++	device_init_wakeup(dev, true);
++	return 0;
++}
++
++static const struct platform_device_id s2mpu06_pwrkey_id[] = {
++	{ "s2mpu06-pwrkey" },
++	{ }
++};
++MODULE_DEVICE_TABLE(platform, s2mpu06_pwrkey_id);
++
++static struct platform_driver s2mpu06_pwrkey_driver = {
++	.probe = s2mpu06_pwrkey_probe,
++	.driver = {
++		.name = "s2mpu06-pwrkey",
++	},
++	.id_table = s2mpu06_pwrkey_id,
++};
++module_platform_driver(s2mpu06_pwrkey_driver);
++
++MODULE_DESCRIPTION("Samsung S2MPU06 PMIC power key driver");
++MODULE_LICENSE("GPL");
+diff --git a/Documentation/devicetree/bindings/soc/samsung/samsung,exynos7570-speedy.yaml b/Documentation/devicetree/bindings/soc/samsung/samsung,exynos7570-speedy.yaml
+new file mode 100644
+--- /dev/null
++++ b/Documentation/devicetree/bindings/soc/samsung/samsung,exynos7570-speedy.yaml
+@@ -0,0 +1,90 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/soc/samsung/samsung,exynos7570-speedy.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Samsung Exynos SPEEDY (one-wire PMIC bus) controller
++
++maintainers:
++  - Hendra Manudinata <manoedinata@gmail.com>
++
++description:
++  SPEEDY (Serial Protocol in an EffEctive Digital waY) is the one-wire
++  bus that connects the application processor to its PMIC. The slave
++  exposes up to 16 register blocks of 256 registers; child nodes
++  describe the slave devices.
++
++properties:
++  compatible:
++    const: samsung,exynos7570-speedy
++
++  reg:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  clocks:
++    maxItems: 2
++
++  clock-names:
++    items:
++      - const: pclk
++      - const: clk
++
++  samsung,always-interrupt-high:
++    type: boolean
++    description:
++      Program the FIFO trigger levels so that the IP interrupt line stays
++      high while the IP batcher runs, which the batcher needs to avoid a
++      timeout.
++
++  "#address-cells":
++    const: 1
++
++  "#size-cells":
++    const: 0
++
++patternProperties:
++  "^pmic@[0-9a-f]+$":
++    $ref: /schemas/regulator/samsung,s2mpu06-pmic.yaml
++
++required:
++  - compatible
++  - reg
++  - interrupts
++  - clocks
++  - clock-names
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/samsung,exynos7570-cmu.h>
++    #include <dt-bindings/interrupt-controller/arm-gic.h>
++
++    bus@10510000 {
++        compatible = "samsung,exynos7570-speedy";
++        reg = <0x10510000 0x2000>;
++        interrupts = <GIC_SPI 372 IRQ_TYPE_LEVEL_HIGH>;
++        clocks = <&cmu_mif CLK_GOUT_MIF_SPEEDY_PCLK>,
++                 <&cmu_mif CLK_GOUT_MIF_SPEEDY_CLK>;
++        clock-names = "pclk", "clk";
++        samsung,always-interrupt-high;
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        pmic@0 {
++            compatible = "samsung,s2mpu06-pmic";
++            reg = <0>;
++
++            regulators {
++                LDO1 {
++                    regulator-name = "vdd_ldo1";
++                    regulator-min-microvolt = <500000>;
++                    regulator-max-microvolt = <1300000>;
++                };
++            };
++        };
++    };
+diff --git a/Documentation/devicetree/bindings/regulator/samsung,s2mpu06-pmic.yaml b/Documentation/devicetree/bindings/regulator/samsung,s2mpu06-pmic.yaml
+new file mode 100644
+--- /dev/null
++++ b/Documentation/devicetree/bindings/regulator/samsung,s2mpu06-pmic.yaml
+@@ -0,0 +1,41 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/regulator/samsung,s2mpu06-pmic.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Samsung S2MPU06 PMIC on the Exynos SPEEDY bus
++
++maintainers:
++  - Hendra Manudinata <manoedinata@gmail.com>
++
++description: |
++  Experimental input-only MFD slice derived from the Exynos7570 community
++  implementation. The shared interrupt is decoded for the power key; voltage,
++  charger, fuel gauge and RTC child drivers are outside this slice.
++
++properties:
++  compatible:
++    const: samsung,s2mpu06-pmic
++  reg:
++    maxItems: 1
++  interrupts:
++    maxItems: 1
++  pinctrl-names: true
++  pinctrl-0: true
++
++required:
++  - compatible
++  - reg
++  - interrupts
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/interrupt-controller/irq.h>
++    pmic@0 {
++        compatible = "samsung,s2mpu06-pmic";
++        reg = <0>;
++        interrupts = <5 IRQ_TYPE_LEVEL_LOW>;
++    };
+diff --git a/drivers/soc/samsung/Kconfig b/drivers/soc/samsung/Kconfig
+--- a/drivers/soc/samsung/Kconfig
++++ b/drivers/soc/samsung/Kconfig
+@@ -76,3 +76,10 @@
+ 	bool "Exynos SoC Regulator Coupler" if COMPILE_TEST
+ 	depends on ARCH_EXYNOS || COMPILE_TEST
+ endif
++
++config EXYNOS_SPEEDY
++	tristate "Samsung Exynos7570 SPEEDY PMIC bus"
++	depends on (ARCH_EXYNOS || COMPILE_TEST) && OF
++	select REGMAP
++	help
++	  One-wire PMIC transport using the Exynos7570 IP batcher.
+diff --git a/drivers/mfd/Kconfig b/drivers/mfd/Kconfig
+--- a/drivers/mfd/Kconfig
++++ b/drivers/mfd/Kconfig
+@@ -2599,3 +2599,12 @@
+ 
+ endmenu
+ endif
++
++config MFD_S2MPU06
++	tristate "Samsung S2MPU06 PMIC on SPEEDY"
++	depends on EXYNOS_SPEEDY
++	select MFD_CORE
++	select REGMAP_IRQ
++	help
++	  S2MPU06 register access and nested interrupts for the power key.
++	  This experimental input-only slice does not register voltage rails.
+diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -1024,3 +1024,9 @@
+ 	  module will be called stpmic1_onkey.
+ 
+ endif
++
++config INPUT_S2MPU06_PWRKEY
++	tristate "Samsung S2MPU06 power key"
++	depends on INPUT_MISC && MFD_S2MPU06
++	help
++	  Expose KEY_POWER using the PMIC's PWRONR and PWRONF interrupts.
+diff --git a/drivers/soc/samsung/Makefile b/drivers/soc/samsung/Makefile
+--- a/drivers/soc/samsung/Makefile
++++ b/drivers/soc/samsung/Makefile
+@@ -14,3 +14,5 @@
+ obj-$(CONFIG_EXYNOS_REGULATOR_COUPLER) += exynos-regulator-coupler.o
+ 
+ obj-$(CONFIG_SAMSUNG_PM_CHECK)	+= s3c-pm-check.o
++
++obj-$(CONFIG_EXYNOS_SPEEDY) += exynos-speedy.o
+diff --git a/drivers/mfd/Makefile b/drivers/mfd/Makefile
+--- a/drivers/mfd/Makefile
++++ b/drivers/mfd/Makefile
+@@ -305,3 +305,5 @@
+ obj-$(CONFIG_MFD_UPBOARD_FPGA)	+= upboard-fpga.o
+ 
+ obj-$(CONFIG_MFD_LOONGSON_SE)	+= loongson-se.o
++
++obj-$(CONFIG_MFD_S2MPU06) += s2mpu06.o
+diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -97,3 +97,5 @@
+ obj-$(CONFIG_INPUT_XEN_KBDDEV_FRONTEND)	+= xen-kbdfront.o
+ obj-$(CONFIG_INPUT_YEALINK)		+= yealink.o
+ obj-$(CONFIG_INPUT_IDEAPAD_SLIDEBAR)	+= ideapad_slidebar.o
++
++obj-$(CONFIG_INPUT_S2MPU06_PWRKEY) += s2mpu06-pwrkey.o
