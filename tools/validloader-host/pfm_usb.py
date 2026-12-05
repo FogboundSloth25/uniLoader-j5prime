@@ -15,6 +15,8 @@ class HostUSB:
         p=Path('/sys/bus/usb/devices')/usb_path
         if not p.is_dir():raise ProtocolError('Selected physical USB path is absent')
         bus=int((p/'busnum').read_text());address=int((p/'devnum').read_text())
+        node=Path(f'/dev/bus/usb/{bus:03d}/{address:03d}')
+        if not os.access(node,os.R_OK|os.W_OK):raise PermissionError('No read/write access to '+str(node)+'. Install the narrowly matched 70-validloader-pfm.rules, then apply udev change to the selected device; cable reconnection is not required.')
         self.device=usb.core.find(bus=bus,address=address);self.util=usb.util
         if self.device is None:raise ProtocolError('Selected USB device disappeared')
         product=usb.util.get_string(self.device,self.device.iProduct)
