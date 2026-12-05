@@ -30,18 +30,31 @@ a known current BOOT and a physical storage-read qualification tied to the exact
 running kernel notes hash. It identifies one named BOOT partition on the expected
 Exynos eMMC controller and checks the previously qualified PIT geometry.
 
-Before writing, it saves a complete BOOT backup on the host, matches the known
-current image, checks the boot UUID again and verifies the staged candidate.
-A lock and host-side write intent precede the single BOOT write. After fsync and
-cache flush, a full direct readback must match both the candidate and the original
-trailing bytes. An uncertain write is never retried or followed by a reboot.
-No other partition, partition map or bootloader write is implemented.
+Before writing, it durably saves a complete BOOT backup on the host, matches
+the known current image and stages a hash-checked candidate and worker in RAM.
+An identical candidate is a no-op. Host write intent precedes the sole launch.
+The worker runs under nohup in its own session with independent standard I/O;
+a mkdir claim refuses duplicate launches. It repeats device, boot UUID, geometry,
+mount and candidate guards before writing. After fsync/cache flush, its full
+direct readback must match both the candidate and unchanged trailing bytes.
+An atomic receipt is published only after those checks. The host independently
+reads the whole BOOT again and compares it with that receipt and its own inputs.
 
-The host fixtures exercise the actual updater state machine with mock SSH plus
-real POSIX mount guards. They include missing storage, wrong board/geometry,
-missing qualification, old-image mismatch, disconnect and corrupt readback.
-They do not qualify the eMMC hardware or make a single-partition write atomic
-against loss of power. Recovery and host rollback must remain available.
+A lost launch reply or unavailable SSH is PENDING, not success. The tool can
+resume only read-only observation using `--observe --state-dir <saved-job>`;
+it never resends the launch or write. A failed/missing receipt retains the lock
+and recovery evidence. The remote lock stays until reboot even after success,
+preventing another update in that boot. No reboot is implicit. No other partition,
+partition map or bootloader write is implemented. This does not make a single
+BOOT partition atomic against loss of power.
+
+The host fixtures exercise the actual updater state machine with mock SSH and
+execute the actual POSIX worker against regular files. They cover mount/identity/
+qualification refusals, full backup/tail verification, a lost launch reply,
+missing receipts, duplicate claims and damaged staging/readback. A real child
+session completes after its parent session receives SIGHUP. Only the device
+guard/path and cache-flush boundary are substituted in these file fixtures;
+they do not qualify eMMC hardware. Recovery and host rollback remain required.
 
 The accepted restart/touch image has BLOCK and MMC disabled, so the updater
 refuses that handset session without writing. The new, separate `storage` DT

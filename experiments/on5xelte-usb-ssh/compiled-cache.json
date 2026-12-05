@@ -1,13 +1,13 @@
 {
-  "source_commit": "1b69d775d4936d7a2bcf2fa337b3ae9234b0e88d",
-  "artifact_id": 15923448557,
-  "Image_sha256": "c1c917149ef98f97ea7867bda65c7807c0851c8ffc7e8404efb1716cbf828e3e",
-  "artifact_bytes": 174562256,
-  "artifact_digest": "sha256:62bc8d0026bcd7e50421e903efacfc5d3e6d007b7423889b2b199ee5cd9dbdb6",
+  "source_commit": "f5862dc328ca579d2377e2236ab639d529571be4",
+  "artifact_id": 15926111243,
+  "Image_sha256": "f3048f98a64d872cb7d754a76a31a2aa164bae2388bacabe38ad987c756c116f",
+  "artifact_bytes": 192706407,
+  "artifact_digest": "sha256:08208b9882b20cbca02a4ac1e6ac4d73a6bfbc918af6630675603e3e0311f192",
   "ZIP_CRC": "PASS",
-  "run": 47498332979,
-  "inventory_entries_verified": 16171,
-  "inventory_scope": "Whole independently verified ZIP; actual F12/restart ARM64 and sanitizer fixtures, eight loader/SMP/framebuffer controls, USB SSH, fbdev and four phone DTs PASS",
-  "kernel_build_run": 47498332979,
-  "kernel_build_source_commit": "1b69d775d4936d7a2bcf2fa337b3ae9234b0e88d"
+  "run": 47502800195,
+  "inventory_entries_verified": 16194,
+  "inventory_scope": "Full verified ZIP; five phone schemas including storage, exact driver source, eight loader/SMP/framebuffer controls, strict USB SSH, F12/restart fixtures and fbdev PASS; physical eMMC pending",
+  "kernel_build_run": 47502800195,
+  "kernel_build_source_commit": "f5862dc328ca579d2377e2236ab639d529571be4"
 }

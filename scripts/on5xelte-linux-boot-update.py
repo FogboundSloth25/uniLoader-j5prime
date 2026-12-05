@@ -15,6 +15,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import uuid
 
 PARTITION_BYTES = 65536 * 512
@@ -131,15 +132,127 @@ def package(image, verification):
     return data, proof
 
 
-def update(transport, image, current, proof, qualification, state):
-    state.mkdir(mode=0o700, parents=True, exist_ok=False)
-    def save(name, value):
-        (state / name).write_text(json.dumps(value, indent=2) + '\n')
-    save('candidate.json', proof)
+def device_guard(live):
+    q = shlex.quote
+    node = '/dev/' + live['NODE']
+    return (f'test "$(cat /proc/sys/kernel/random/boot_id)" = {q(live["BOOT_ID"])}; '
+            f'test -b {q(node)}; '
+            f'test "$(cat /sys/class/block/{live["NODE"]}/dev)" = {q(live["DEV"])}; '
+            f'test "$(cat /sys/class/block/{live["NODE"]}/start)" = {PARTITION_START}; '
+            f'test "$(cat /sys/class/block/{live["NODE"]}/size)" = {PARTITION_BYTES // 512}; '
+            + mount_guard(live['DEV']))
+
+
+def durable_bytes(path, data):
+    with path.open('xb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def save_record(state, name, value):
+    durable_bytes(state / name, (json.dumps(value, indent=2) + '\n').encode())
+
+
+def worker_script(guard, stage, node, image, tail_hash, lock='/run/validloader/boot-update.lock', tool_path='/sbin:/bin:/usr/sbin:/usr/bin'):
+    """The same write/readback body is exercised against regular-file fixtures.
+
+    Production callers supply a validated eMMC node and device_guard. A mkdir
+    claim makes even duplicate launch requests incapable of repeating a write.
+    The lock remains until reboot, including after successful verification.
+    """
+    q = shlex.quote
+    return f'''#!/bin/sh
+set -eu
+umask 077
+export PATH={q(tool_path)}
+cd {q(stage)}
+mkdir worker.claim || exit 75
+receipt() {{
+    printf '%s\\n' "$1" >receipt.tmp
+    mv receipt.tmp receipt
+}}
+failed() {{
+    rc=$?
+    trap - EXIT
+    if [ "$rc" -ne 0 ]; then receipt "FAILED $rc"; fi
+    exit "$rc"
+}}
+trap failed EXIT
+{guard}
+test -d {q(lock)}
+test "$(cat {q(lock + "/owner")})" = {q(stage)}
+test "$(wc -c <candidate.img)" -eq {len(image)}
+test "$(sha256sum candidate.img | cut -d ' ' -f1)" = {q(digest(image))}
+receipt WRITING
+dd if=candidate.img of={q(node)} bs=4096 conv=notrunc,fsync status=none
+blockdev --flushbufs {q(node)}
+receipt READING
+dd if={q(node)} of=readback.img bs=4096 count=8192 iflag=direct,fullblock status=none
+test "$(wc -c <readback.img)" -eq {PARTITION_BYTES}
+head -c {len(image)} readback.img >readback-prefix.img
+tail -c +{len(image) + 1} readback.img >readback-tail.img
+test "$(wc -c <readback-prefix.img)" -eq {len(image)}
+test "$(wc -c <readback-tail.img)" -eq {PARTITION_BYTES - len(image)}
+test "$(sha256sum readback-prefix.img | cut -d ' ' -f1)" = {q(digest(image))}
+test "$(sha256sum readback-tail.img | cut -d ' ' -f1)" = {q(tail_hash)}
+{guard}
+full=$(sha256sum readback.img)
+receipt "VERIFIED ${{full%% *}}"
+'''
+
+
+def observe(transport, state):
+    """Read-only remote recovery of a launched job; never launches or writes."""
+    job = json.loads((state / 'job.json').read_text())
+    stage = job['stage']
+    if not re.fullmatch(r'/run/validloader/boot-update-[0-9a-f]{32}', stage):
+        raise ValueError('Invalid saved stage')
     live = validate_probe(transport.run(PROBE))
-    save('before.json', live)
-    # This receipt must come from the separately exercised, read-only eMMC
-    # qualification, never from mere device enumeration or this updater.
+    if live != job['live']:
+        raise ValueError('Boot/device identity changed; preserve recovery and inspect BOOT before proceeding')
+    q = shlex.quote
+    receipt = transport.run('set -eu; ' + device_guard(live)
+                            + f'if test -f {q(stage + "/receipt")}; then cat {q(stage + "/receipt")}; '
+                              'else printf "PENDING\\n"; fi;', timeout=8).decode('ascii').strip()
+    if receipt in ['PENDING', 'WRITING', 'READING']:
+        return {'result': 'PENDING', 'remote_status': receipt, 'write_repeated': False,
+                'reboot_performed': False, 'observation_command': '--observe --state-dir ' + str(state)}
+    if re.fullmatch(r'FAILED [0-9]+', receipt):
+        raise ValueError('Remote worker failed (' + receipt + '); retain lock and recovery; never relaunch')
+    if not re.fullmatch(r'VERIFIED [0-9a-f]{64}', receipt):
+        raise ValueError('Unrecognized remote receipt; write outcome remains uncertain')
+    image = (state / 'candidate.img').read_bytes()
+    backup = (state / 'BOOT-before.img').read_bytes()
+    if digest(image) != job['candidate_sha256'] or digest(backup) != job['backup_sha256']:
+        raise ValueError('Saved candidate or backup changed')
+    after = transport.run('set -eu; ' + device_guard(live)
+                          + f'dd if={q("/dev/" + live["NODE"])} bs=4096 count=8192 iflag=direct,fullblock status=none', timeout=90)
+    verify_readback(after, image, backup)
+    if digest(after) != receipt.split()[1]:
+        raise ValueError('Worker and independent host readback differ; do not reboot')
+    result = {'result': 'PASS', 'BOOT_sha256': digest(image), 'full_partition_sha256': digest(after),
+              'outside_candidate_preserved': True, 'write_scope': ['BOOT'], 'readback': 'PASS',
+              'worker_receipt': receipt, 'write_repeated': False, 'reboot_performed': False,
+              'remote_lock': 'retained until reboot; no second write in this boot'}
+    if (state / 'result.json').exists():
+        if json.loads((state / 'result.json').read_text()) != result:
+            raise ValueError('Prior observed result differs')
+    else:
+        save_record(state, 'result.json', result)
+    return result
+
+
+def update(transport, image, current, proof, qualification, state, wait_seconds=90):
+    state.mkdir(mode=0o700, parents=True, exist_ok=False)
+    save_record(state, 'candidate.json', proof)
+    live = validate_probe(transport.run(PROBE))
+    save_record(state, 'before.json', live)
     if (qualification.get('target') != 'SM-G570F/on5xelte'
             or qualification.get('storage_read_qualification') != 'PASS'
             or qualification.get('kernel_release') != live['KERNEL']
@@ -148,50 +261,72 @@ def update(transport, image, current, proof, qualification, state):
             or qualification.get('BOOT_bytes') != PARTITION_BYTES
             or qualification.get('repeated_direct_and_buffered_reads') != 'PASS'):
         raise ValueError('Missing matching physical eMMC read qualification')
-    node = '/dev/' + live['NODE']
     q = shlex.quote
-    boot_id = q(live['BOOT_ID'])
-    guard = (f'test "$(cat /proc/sys/kernel/random/boot_id)" = {boot_id}; '
-             f'test -b {q(node)}; '
-             f'test "$(cat /sys/class/block/{live["NODE"]}/dev)" = {q(live["DEV"])}; '
-             + mount_guard(live['DEV']))
-    # A known-size full read is required before any staging or write intent.
-    backup = transport.run('set -eu; ' + guard + f'dd if={q(node)} bs=4096 count=8192 iflag=direct,fullblock status=none', timeout=90)
+    guard = device_guard(live)
+    node = '/dev/' + live['NODE']
+    backup = transport.run('set -eu; ' + guard
+                           + f'dd if={q(node)} bs=4096 count=8192 iflag=direct,fullblock status=none', timeout=90)
     verify_backup(backup, current)
-    with (state / 'BOOT-before.img').open('xb') as f:
-        f.write(backup); f.flush(); os.fsync(f.fileno())
-    save('backup.json', {'bytes': len(backup), 'sha256': digest(backup)})
+    durable_bytes(state / 'BOOT-before.img', backup)
+    save_record(state, 'backup.json', {'bytes': len(backup), 'sha256': digest(backup)})
+    if image == current:
+        result = {'result': 'NO_CHANGE', 'BOOT_sha256': digest(image), 'phone_write': False, 'reboot_performed': False}
+        save_record(state, 'result.json', result)
+        return result
     if validate_probe(transport.run(PROBE)) != live:
         raise ValueError('Device identity changed during preparation')
-    token = uuid.uuid4().hex
-    stage = '/run/validloader/boot-update-' + token
+    transport.run('set -eu; for n in nohup setsid sh dd blockdev sha256sum head tail awk mv; do command -v "$n" >/dev/null; done')
+    stage = '/run/validloader/boot-update-' + uuid.uuid4().hex
     lock = '/run/validloader/boot-update.lock'
-    transfer = ('set -eu; umask 077; ' + guard + f'mkdir {q(lock)}; mkdir {q(stage)}; cat >{q(stage + "/candidate.img")}; '
-                f'test "$(wc -c <{q(stage + "/candidate.img")})" -eq {len(image)}; '
-                f'test "$(sha256sum {q(stage + "/candidate.img")} | cut -d " " -f1)" = {q(digest(image))}')
-    transport.run(transfer, data=image, timeout=90)
-    save('staged.json', {'stage': stage, 'bytes': len(image), 'sha256': digest(image)})
-    # Persist host intent before the one write. Any later exception preserves
-    # the lock/receipt and returns UNCERTAIN, with no automatic replay/reboot.
-    save('write-intent.json', {'node': node, 'write_scope': ['BOOT'], 'boot_id': live['BOOT_ID'], 'candidate_sha256': digest(image)})
-    script = ('set -eu; ' + guard + f'test -d {q(lock)}; '
-              f'test "$(sha256sum {q(stage + "/candidate.img")} | cut -d " " -f1)" = {q(digest(image))}; '
-              f'printf "%s\\n" WRITING >{q(stage + "/receipt")}; '
-              f'dd if={q(stage + "/candidate.img")} of={q(node)} bs=4096 conv=notrunc,fsync status=none; '
-              f'blockdev --flushbufs {q(node)}; printf "%s\\n" WRITTEN >{q(stage + "/receipt")}')
-    transport.run(script, timeout=90)
-    after = transport.run('set -eu; ' + guard + f'dd if={q(node)} bs=4096 count=8192 iflag=direct,fullblock status=none', timeout=90)
-    verify_readback(after, image, backup)
-    save('result.json', {'result': 'PASS', 'BOOT_sha256': digest(image), 'full_partition_sha256': digest(after), 'outside_candidate_preserved': True, 'reboot_performed': False})
-    transport.run('set -eu; ' + f'printf "%s\\n" VERIFIED >{q(stage + "/receipt")}; rmdir {q(lock)}')
-    return {'result': 'PASS', 'write_scope': ['BOOT'], 'readback': 'PASS', 'reboot_performed': False}
+    worker = worker_script(guard, stage, node, image, digest(backup[len(image):])).encode()
+    durable_bytes(state / 'candidate.img', image)
+    durable_bytes(state / 'worker.sh', worker)
+    save_record(state, 'job.json', {'stage': stage, 'live': live, 'candidate_sha256': digest(image),
+                                  'backup_sha256': digest(backup), 'worker_sha256': digest(worker)})
+    transport.run('set -eu; umask 077; ' + guard + f'mkdir {q(lock)}; printf "%s\\n" {q(stage)} >{q(lock + "/owner")}; '
+                  f'mkdir {q(stage)}; cat >{q(stage + "/candidate.img")}; '
+                  f'test "$(wc -c <{q(stage + "/candidate.img")})" -eq {len(image)}; '
+                  f'test "$(sha256sum {q(stage + "/candidate.img")} | cut -d " " -f1)" = {q(digest(image))}', data=image, timeout=90)
+    transport.run('set -eu; umask 077; ' + guard + f'cat >{q(stage + "/worker.sh")}; '
+                  f'test "$(sha256sum {q(stage + "/worker.sh")} | cut -d " " -f1)" = {q(digest(worker))}; '
+                  f'chmod 700 {q(stage + "/worker.sh")}', data=worker, timeout=30)
+    save_record(state, 'write-intent.json', {'node': node, 'stage': stage, 'write_scope': ['BOOT'],
+                                          'boot_id': live['BOOT_ID'], 'candidate_sha256': digest(image),
+                                          'resume_policy': 'observe only; never repeat launch or dd'})
+    launch = ('set -eu; ' + guard
+              + f'test "$(sha256sum {q(stage + "/worker.sh")} | cut -d " " -f1)" = {q(digest(worker))}; '
+              + f'nohup setsid sh {q(stage + "/worker.sh")} </dev/null >{q(stage + "/worker.log")} 2>&1 &\n'
+                'printf "LAUNCHED\\n"\n')
+    try:
+        ack = transport.run(launch, timeout=12)
+        save_record(state, 'launch.json', {'reply': ack.decode(errors='replace'), 'launch_repeated': False})
+    except (RuntimeError, subprocess.TimeoutExpired) as error:
+        save_record(state, 'launch-uncertain.json', {'error': str(error), 'launch_repeated': False})
+    # Only read-only observations can repeat after channel loss. The worker
+    # holds its own process/session, stdio, claim, write-once lock and receipt.
+    end = time.monotonic() + wait_seconds
+    last = {'result': 'PENDING', 'remote_status': 'UNOBSERVED', 'write_repeated': False, 'reboot_performed': False}
+    while True:
+        try:
+            last = observe(transport, state)
+            if last['result'] == 'PASS':
+                return last
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            last = {'result': 'PENDING', 'remote_status': 'SSH_UNAVAILABLE', 'last_error': str(error),
+                    'write_repeated': False, 'reboot_performed': False}
+        if time.monotonic() >= end:
+            save_record(state, 'pending.json', last)
+            return last
+        time.sleep(.5)
 
 
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--connection', type=Path, required=True)
-    p.add_argument('--apply', action='store_true')
+    actions = p.add_mutually_exclusive_group()
+    actions.add_argument('--apply', action='store_true')
+    actions.add_argument('--observe', action='store_true', help='Read-only observation of one saved write intent')
     p.add_argument('--image', type=Path)
     p.add_argument('--verification', type=Path)
     p.add_argument('--current-image', type=Path)
@@ -199,6 +334,14 @@ def main():
     p.add_argument('--state-dir', type=Path)
     a = p.parse_args()
     t = Transport(json.loads(a.connection.read_text())['SSH_command'])
+    if a.observe:
+        if a.state_dir is None:
+            p.error('--observe requires the existing --state-dir')
+        result = observe(t, a.state_dir)
+        print(json.dumps(result, indent=2))
+        if result['result'] == 'PENDING':
+            raise SystemExit(3)
+        return
     if not a.apply:
         print(json.dumps({'result': 'DISCOVERED', **validate_probe(t.run(PROBE)), 'phone_write': False,
                           'physical_read_qualification': 'not established by inspect'}, indent=2))
@@ -206,7 +349,10 @@ def main():
     if any(v is None for v in [a.image, a.verification, a.current_image, a.storage_qualification, a.state_dir]):
         p.error('--apply requires image, verification, current-image, storage-qualification and a new state-dir')
     image, proof = package(a.image, a.verification)
-    print(json.dumps(update(t, image, a.current_image.read_bytes(), proof, json.loads(a.storage_qualification.read_text()), a.state_dir), indent=2))
+    result = update(t, image, a.current_image.read_bytes(), proof, json.loads(a.storage_qualification.read_text()), a.state_dir)
+    print(json.dumps(result, indent=2))
+    if result['result'] == 'PENDING':
+        raise SystemExit(3)
 
 
 if __name__ == '__main__':
