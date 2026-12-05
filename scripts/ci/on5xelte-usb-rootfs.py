@@ -30,7 +30,7 @@ def public_key(blob):
     assert raw==struct.pack('>I',11)+b'ssh-ed25519'+struct.pack('>I',32)+raw[-32:] and len(raw)==51
     return (fields[0]+' '+fields[1]+'\n').encode()
 
-def build(base,cache,authorized=None):
+def build(base,cache,authorized=None,lab_dir=None):
     lock=json.loads((EXPERIMENT/'apk-lock.json').read_text());assert sha(base)==lock['base_initramfs_sha256']
     raw,trailer,old=records(base);extra={}
     def add(name,data,mode):
@@ -59,7 +59,14 @@ def build(base,cache,authorized=None):
                     add(name,item.linkname.encode(),stat.S_IFLNK|0o777)
                 else:raise ValueError('Unsupported APK payload type '+name)
         packages.append(row)
-    for name,source in [('usb-ssh-init','usb-ssh-init'),('usr/sbin/validloader-usb-ssh','validloader-usb-ssh'),('usr/sbin/validloader-find-udc','validloader-find-udc')]:add(name,(EXPERIMENT/source).read_bytes(),stat.S_IFREG|0o755)
+    for name,source in [('usb-ssh-init','usb-ssh-init'),('usr/sbin/validloader-usb-ssh','validloader-usb-ssh'),('usr/sbin/validloader-find-udc','validloader-find-udc'),('usr/sbin/validloader-supervise','validloader-supervise')]:add(name,(EXPERIMENT/source).read_bytes(),stat.S_IFREG|0o755)
+    lab_dir=Path(lab_dir) if lab_dir is not None else ROOT/'artifacts/on5xelte-lab'
+    binary=(lab_dir/'validloader-lab').read_bytes();provenance=json.loads((lab_dir/'provenance.json').read_text())
+    assert binary[:4]==b'\x7fELF' and struct.unpack_from('<H',binary,18)[0]==183
+    assert sha(binary)==provenance['binary_sha256']
+    assert sha((ROOT/'experiments/on5xelte-lab/validloader-lab.c').read_bytes())==provenance['source_sha256']
+    assert sha((ROOT/'include/lib/video/font.h').read_bytes())==provenance['font_sha256']
+    add('usr/sbin/validloader-lab',binary,stat.S_IFREG|0o755)
     if authorized is not None:
         add('root/.ssh',b'',stat.S_IFDIR|0o700)
         add('root/.ssh/authorized_keys',public_key(authorized),stat.S_IFREG|0o600)
@@ -77,10 +84,10 @@ def build(base,cache,authorized=None):
     return result,report
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base',type=Path,required=True);p.add_argument('--cache',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--authorized-key',type=Path);p.add_argument('--download',action='store_true');a=p.parse_args();a.cache.mkdir(parents=True,exist_ok=True)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base',type=Path,required=True);p.add_argument('--cache',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--authorized-key',type=Path);p.add_argument('--download',action='store_true');p.add_argument('--lab-dir',type=Path);a=p.parse_args();a.cache.mkdir(parents=True,exist_ok=True)
     for row in json.loads((EXPERIMENT/'apk-lock.json').read_text())['packages']:
         f=a.cache/row['file']
         if not f.exists() and a.download:
             data=urllib.request.urlopen(row['url'],timeout=60).read();assert len(data)==row['bytes'] and sha(data)==row['sha256'];f.write_bytes(data)
-    blob,report=build(a.base.read_bytes(),a.cache,a.authorized_key.read_bytes() if a.authorized_key else None);a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_bytes(blob);a.out.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')
+    blob,report=build(a.base.read_bytes(),a.cache,a.authorized_key.read_bytes() if a.authorized_key else None,lab_dir=a.lab_dir);a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_bytes(blob);a.out.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')
 if __name__=='__main__':main()

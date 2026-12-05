@@ -16,7 +16,10 @@ printf 'Alpine release: '; cat /etc/alpine-release
 printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online
 printf 'CPU_PROCESSOR_RECORDS='; grep -c '^processor' /proc/cpuinfo
 grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
-echo 'RAM-only: no block storage, persistent mounts, DVFS or voltage writes.'
+echo 'VALIDLOADER: supervised USB SSH and hardware diagnostics; no storage or DVFS writes.'
+umask 077
+mkdir -p /run/validloader /run/validloader-lab
+chmod 700 /run/validloader /run/validloader-lab
 # This explicit adapter is exercised only by the QEMU generic-board fixture.
 if grep -qw 'validloader.ci-virtio-net=1' /proc/cmdline; then
     tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'linux,dummy-virt' || exit 1
@@ -40,10 +43,13 @@ if grep -qw 'validloader.ci-virtio-net=1' /proc/cmdline; then
     ip link set ciother0 up || exit 1
     export VALIDLOADER_CI_VIRTIO=1
 fi
-/usr/sbin/validloader-usb-ssh &
-service=$!
-wait "$service"
-rc=$?
-echo "USB_SSH_SERVICE_STOPPED status=$rc; test init remains alive"
-# PID1 remains present even when a required networking/authentication gate fails.
-while :; do sleep 60; done
+# Independent supervisors: UI failure cannot stop SSH and vice versa.
+# CI keeps the independently-owned serial console as its host-key evidence.
+if [ "${VALIDLOADER_CI_VIRTIO:-0}" = 1 ]; then
+    /usr/sbin/validloader-supervise usb /usr/sbin/validloader-usb-ssh &
+else
+    /usr/sbin/validloader-supervise usb /usr/sbin/validloader-usb-ssh >/run/validloader/usb.log 2>&1 &
+    /usr/sbin/validloader-supervise lab /usr/sbin/validloader-lab >/run/validloader/lab.log 2>&1 &
+fi
+# Reap PID1's direct children. Every normal service lifetime is unbounded.
+while :; do wait; sleep 1; done

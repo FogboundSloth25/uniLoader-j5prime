@@ -20,10 +20,15 @@ configfs_write() {
 [ "$(stat -c %u /root/.ssh/authorized_keys)" = 0 ] || fail 'authorization owner'
 [ "$(grep -c '^ssh-ed25519 ' /root/.ssh/authorized_keys)" = 1 ] || fail 'expected exactly one Ed25519 public key'
 /usr/sbin/dropbear -h 2>&1 | grep -q -- '-l <interface>' || fail 'SO_BINDTODEVICE option absent'
-mkdir -p /run/dropbear
+mkdir -p /run/dropbear /run/validloader
+printf 'SSH STARTING\n' >/run/validloader/usb-status
 chmod 700 /run/dropbear
 # getrandom must initialize normally. No copied, seeded or built-in private key.
-timeout 90 /usr/bin/dropbearkey -t ed25519 -f /run/dropbear/host_ed25519_key >/run/dropbear/public-key.txt 2>&1 || fail 'host-key generation failed/timed out'
+if [ ! -s /run/dropbear/host_ed25519_key ]; then
+    rm -f /run/dropbear/host_ed25519_key.new
+    timeout 90 /usr/bin/dropbearkey -t ed25519 -f /run/dropbear/host_ed25519_key.new >/run/dropbear/public-key.txt 2>&1 || fail 'host-key generation failed/timed out'
+    mv /run/dropbear/host_ed25519_key.new /run/dropbear/host_ed25519_key
+fi
 chmod 600 /run/dropbear/host_ed25519_key
 echo 'USB_SSH_HOST_KEY_BEGIN'
 /usr/bin/dropbearkey -y -f /run/dropbear/host_ed25519_key
@@ -44,38 +49,55 @@ if [ "${VALIDLOADER_CI_VIRTIO:-0}" != 1 ]; then
     [ -n "$udc" ] || fail 'qualified Exynos7570 UDC unavailable'
     echo "USB_SSH_UDC=$udc physical=0x13600000"
     mkdir -p /sys/kernel/config
-    mount -t configfs none /sys/kernel/config
+    grep -q ' /sys/kernel/config configfs ' /proc/mounts || mount -t configfs none /sys/kernel/config
     g=/sys/kernel/config/usb_gadget/validloader
-    mkdir "$g"
+    [ -d "$g" ] || mkdir "$g"
+    # Retry only our own gadget. A bound gadget remains bound across cable
+    # reconnects and daemon restarts; never tear down its live control channel.
+    bound=$(cat "$g/UDC")
+    if [ -n "$bound" ]; then
+        [ "$bound" = "$udc" ] || fail 'gadget belongs to a different UDC'
+        [ "$(cat "$g/idVendor")" = 0x1d6b ] || fail 'unexpected gadget vendor'
+        [ "$(cat "$g/idProduct")" = 0x0104 ] || fail 'unexpected gadget product'
+        [ "$(cat "$g/strings/0x409/serialnumber")" = "validloader-ssh-key:$host_public" ] || fail 'bound gadget host identity changed'
+        [ "$(cat "$g/functions/ecm.ssh/dev_addr")" = 02:76:6c:64:00:01 ] || fail 'unexpected gadget MAC'
+        [ "$(cat "$g/functions/ecm.ssh/host_addr")" = 02:76:6c:64:00:02 ] || fail 'unexpected host MAC'
+    else
     # Linux gadget test identity. Not a production VID/PID assignment.
     configfs_write idVendor 0x1d6b
     configfs_write idProduct 0x0104
     configfs_write bcdUSB 0x0200
-    mkdir "$g/strings/0x409"
+    mkdir -p "$g/strings/0x409"
     configfs_write strings/0x409/serialnumber "validloader-ssh-key:$host_public"
     configfs_write strings/0x409/manufacturer validloader
-    configfs_write strings/0x409/product 'SM-G570F RAM-only USB SSH test'
-    mkdir "$g/configs/c.1"
+    configfs_write strings/0x409/product 'SM-G570F validloader USB SSH'
+    mkdir -p "$g/configs/c.1"
     configfs_write configs/c.1/bmAttributes 0xc0
     configfs_write configs/c.1/MaxPower 100
-    mkdir "$g/configs/c.1/strings/0x409"
+    mkdir -p "$g/configs/c.1/strings/0x409"
     configfs_write configs/c.1/strings/0x409/configuration 'ECM SSH only'
-    mkdir "$g/functions/ecm.ssh"
+    mkdir -p "$g/functions/ecm.ssh"
     configfs_write functions/ecm.ssh/dev_addr 02:76:6c:64:00:01
     configfs_write functions/ecm.ssh/host_addr 02:76:6c:64:00:02
     # gether_set_ifname() requires exactly one %d before netdev allocation.
     # The resulting interface is still checked against vldusb0 after bind.
     configfs_write functions/ecm.ssh/ifname 'vldusb%d'
-    ln -s "$g/functions/ecm.ssh" "$g/configs/c.1/ecm.ssh"
+    if [ -L "$g/configs/c.1/ecm.ssh" ]; then
+        [ "$(readlink "$g/configs/c.1/ecm.ssh")" = "$g/functions/ecm.ssh" ] || fail 'unexpected ECM configuration link'
+    else
+        ln -s "$g/functions/ecm.ssh" "$g/configs/c.1/ecm.ssh"
+    fi
     # Public host key is also published on the independently identified USB
     # device descriptor before first enumeration. Host must anchor to the
     # known physical connector, never trust an arbitrary network keyscan.
     configfs_write UDC "$udc"
+    fi
     [ "$(cat "$g/functions/ecm.ssh/ifname")" = "$iface" ] || fail 'gadget netdev differs'
 fi
 [ -e "/sys/class/net/$iface" ] || fail 'expected netdev absent'
 ip link set lo up
-ip addr add 172.31.57.2/30 dev "$iface"
+ip -4 addr show dev "$iface" | grep -q 'inet 172.31.57.2/30' || ip addr add 172.31.57.2/30 dev "$iface"
 ip link set "$iface" up
 echo "USB_SSH_READY interface=$iface address=172.31.57.2 port=22 key-only forwarding=disabled"
+printf 'SSH READY 172.31.57.2:22\n' >/run/validloader/usb-status
 exec /usr/sbin/dropbear -F -E -s -j -k -l "$iface" -p 172.31.57.2:22 -r /run/dropbear/host_ed25519_key

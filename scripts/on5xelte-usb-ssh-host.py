@@ -10,11 +10,11 @@ NETWORK=ipaddress.ip_network('172.31.57.0/30');HOST='172.31.57.1';PHONE='172.31.
 def run(a,**kw):return subprocess.run(a,check=True,**kw)
 def capture(a):return subprocess.check_output(a,text=True)
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--usb-path',default='1-7');p.add_argument('--client-key',type=Path,required=True);p.add_argument('--state-dir',type=Path,required=True);p.add_argument('--configure',action='store_true');p.add_argument('--network-manager',action='store_true',help='Use temporary active-device NetworkManager address changes');p.add_argument('--preserve-existing-ipv4',action='store_true',help='Retain existing nonoverlapping phone-interface IPv4 addresses');a=p.parse_args();assert re.fullmatch(r'\d+-\d+(?:\.\d+)*',a.usb_path);key=a.client_key.resolve();assert key.is_file() and key.stat().st_mode&0o077==0,'Client private key must be local and mode0600';state=a.state_dir.resolve();state.mkdir(parents=True,exist_ok=True);state.chmod(0o700)
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--persistent-network-profile',action='store_true',help='Install a dedicated MAC-matched NetworkManager autoconnect profile');p.add_argument('--connect',action='store_true',help='Open an interactive SSH session after identity and connectivity validation');p.add_argument('--usb-path',default='1-7');p.add_argument('--client-key',type=Path,required=True);p.add_argument('--state-dir',type=Path,required=True);p.add_argument('--configure',action='store_true');p.add_argument('--network-manager',action='store_true',help='Use temporary active-device NetworkManager address changes');p.add_argument('--preserve-existing-ipv4',action='store_true',help='Retain existing nonoverlapping phone-interface IPv4 addresses');a=p.parse_args();assert re.fullmatch(r'\d+-\d+(?:\.\d+)*',a.usb_path);key=a.client_key.resolve();assert key.is_file() and key.stat().st_mode&0o077==0,'Client private key must be local and mode0600';state=a.state_dir.resolve();state.mkdir(parents=True,exist_ok=True);state.chmod(0o700)
  usb=Path('/sys/bus/usb/devices')/a.usb_path;assert usb.exists(),'Expected physical USB port is absent'
  def read(n):return (usb/n).read_text().strip()
  assert read('idVendor')=='1d6b' and read('idProduct')=='0104','Not the candidate ECM gadget'
- assert read('manufacturer')=='validloader' and read('product')=='SM-G570F RAM-only USB SSH test','Unexpected USB product'
+ assert read('manufacturer')=='validloader' and read('product') in ('SM-G570F RAM-only USB SSH test','SM-G570F validloader USB SSH'),'Unexpected USB product'
  serial=read('serial');assert serial.startswith('validloader-ssh-key:'),'No USB-anchored host key';public=serial.split(':',1)[1];raw=base64.b64decode(public,validate=True);assert len(raw)==51 and raw[:19]==struct.pack('>I',11)+b'ssh-ed25519'+struct.pack('>I',32),'Invalid host public key'
  identity=(read('busnum'),read('devnum'),serial);physical=usb.resolve();matches=[]
  deadline=time.monotonic()+10
@@ -43,6 +43,21 @@ def main():
    existing=ipaddress.ip_network(addr['local']+'/'+str(addr['prefixlen']),strict=False)
    assert a.preserve_existing_ipv4 and not existing.overlaps(NETWORK),'Existing unrelated IPv4 address; explicit disjoint-address preservation required'
  already=any(x['family']=='inet' and x['local']==HOST and x['prefixlen']==30 for x in addresses)
+ if a.persistent_network_profile:
+  assert a.configure and a.network_manager,'Persistent profile requires explicit NM configure mode'
+  profile='validloader-usb-on5xelte'
+  existing=subprocess.run(['nmcli','-g','connection.id','connection','show',profile],capture_output=True,text=True)
+  properties={'802-3-ethernet.mac-address':'02:76:6C:64:00:02','ipv4.method':'manual','ipv4.addresses':HOST+'/30','ipv4.never-default':'yes','ipv4.ignore-auto-dns':'yes','ipv6.method':'disabled','connection.autoconnect':'yes','connection.autoconnect-priority':'100'}
+  if existing.returncode==0:
+   for prop,value in properties.items():
+    actual=capture(['nmcli','-g',prop,'connection','show',profile]).strip()
+    assert actual.casefold()==value.casefold(),'Existing named profile differs: '+prop
+  else:
+   guard();args=['nmcli','connection','add','type','ethernet','con-name',profile,'ifname','*']
+   for prop,value in properties.items():args.extend([prop,value])
+   run(args)
+  (state/'persistent-profile.json').write_text(json.dumps({'id':profile,'match_MAC':'02:76:6c:64:00:02','address':HOST+'/30','default_route':False,'DNS':False,'existing_profiles_modified':False},indent=2)+'\n')
+  (state/'persistent-profile.json').chmod(0o600)
  if a.configure:
   snapshot=state/'interface-before.json'
   if not snapshot.exists():
@@ -84,5 +99,6 @@ def main():
  (state/'runtime.txt').write_bytes(r.stdout);(state/'runtime.txt').chmod(0o600)
  data=os.urandom(65536);upload=run(ssh+['cat >/tmp/validloader-usb-transfer; sha256sum /tmp/validloader-usb-transfer'],input=data,capture_output=True,timeout=20);assert upload.stdout.split()[0].decode()==hashlib.sha256(data).hexdigest();download=run(ssh+['cat /tmp/validloader-usb-transfer'],capture_output=True,timeout=20);assert download.stdout==data;guard()
  report={'result':'PASS','physical_USB_path':a.usb_path,'busnum':identity[0],'devnum':identity[1],'netdev':iface,'ifindex':ifindex,'host_public_key_sha256':'SHA256:'+base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip('='),'host_key_trust':'public key from candidate descriptor on independently identified physical USB port; strict SSH verification','authenticated':True,'bidirectional_RAM_bytes':65536,'bidirectional_RAM_sha256':hashlib.sha256(data).hexdigest(),'host_address_added':a.configure and not already,'scope':'Phone /30 only; no default route DNS NAT forwarding or global SSH trust changed','SSH_command':ssh}
- (state/'connection.json').write_text(json.dumps(report,indent=2)+'\n');(state/'connection.json').chmod(0o600);print(json.dumps(report,indent=2))
+ (state/'connection.json').write_text(json.dumps(report,indent=2)+'\n');(state/'connection.json').chmod(0o600);print(json.dumps(report,indent=2),flush=True)
+ if a.connect:guard();os.execvp(ssh[0],ssh)
 if __name__=='__main__':main()

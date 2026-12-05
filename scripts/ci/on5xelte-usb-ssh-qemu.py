@@ -38,13 +38,15 @@ def main():
         f=cache/row['file']
         if not f.exists():
             data=R.urllib.request.urlopen(row['url'],timeout=60).read();assert len(data)==row['bytes'] and sha(data)==row['sha256'];f.write_bytes(data)
+    run(['python3','scripts/ci/on5xelte-lab-build.py','--out',str(out/'lab')])
+    run(['python3','scripts/ci/on5xelte-supervise-test.py','--out',str(out/'service-supervision.json')])
     original=(base/'kernel-input/initramfs.cpio.gz').read_bytes()
-    neutral,proof=R.build(original,cache);(out/'kernel-input/usb-ssh-noauth.cpio.gz').write_bytes(neutral);save(out/'kernel-input/usb-ssh-rootfs.json',proof)
+    neutral,proof=R.build(original,cache,lab_dir=out/'lab');(out/'kernel-input/usb-ssh-noauth.cpio.gz').write_bytes(neutral);save(out/'kernel-input/usb-ssh-rootfs.json',proof)
     image=(out/'kernel-input/Image').read_bytes();results={}
     with tempfile.TemporaryDirectory(prefix='validloader-ssh-private-') as tmp:
         secret=Path(tmp);key=secret/'client';wrong=secret/'wrong'
         for k in [key,wrong]:run(['ssh-keygen','-q','-t','ed25519','-N','','-C','validloader-ci-ephemeral','-f',str(k)])
-        authorized=key.with_suffix('.pub').read_bytes();rootfs,_=R.build(original,cache,authorized)
+        authorized=key.with_suffix('.pub').read_bytes();rootfs,_=R.build(original,cache,authorized,lab_dir=out/'lab')
         for name,ramdisk,positive in [('key-only',rootfs,True),('missing-authorization',neutral,False)]:
             c=case/name;c.mkdir();dt=(out/'qemu/quad/fixture.dts').read_text();boot='console=tty0 console=ttyAMA0,115200 rdinit=/usb-ssh-init maxcpus=4 loglevel=8 ignore_loglevel earlycon=on5xeltefb keep_bootcon fbcon=logo-count:-1 clk_ignore_unused pd_ignore_unused validloader.ci-virtio-net=1 panic=0';dt,n=re.subn(r'bootargs = "[^"]*";',lambda _: 'bootargs = "'+boot+'";',dt);assert n==1;(c/'fixture.dts').write_text(dt);run(['dtc','-I','dts','-O','dtb','-o',str(c/'fixture.dtb'),str(c/'fixture.dts')]);S.loader(c,image,(c/'fixture.dtb').read_bytes(),ramdisk,base)
             p=port();other_port=port();control_port=port();assert len({p,other_port,control_port})==3;cmd=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu','cortex-a53','-smp','4','-m','2048M','-display','none','-monitor','none','-serial','stdio','-no-reboot','-netdev',f'user,id=ssh,net=172.31.57.0/24,host=172.31.57.1,hostfwd=tcp:127.0.0.1:{p}-172.31.57.2:22','-device','virtio-net-device,netdev=ssh,mac=02:76:6c:64:00:11','-netdev',f'user,id=other,net=172.31.0.0/16,host=172.31.58.1,dhcpstart=172.31.58.20,hostfwd=tcp:127.0.0.1:{other_port}-172.31.57.2:22,hostfwd=tcp:127.0.0.1:{control_port}-172.31.57.2:2222','-device','virtio-net-device,netdev=other,mac=02:76:6c:64:00:12','-device','virtio-rng-device','-kernel',str(c/'uniLoader.bin')];save(c/'command.json',cmd)
@@ -101,6 +103,16 @@ def main():
                     for reconnect in range(3):
                         again=ssh([],key,known,p,'cat /proc/sys/kernel/random/boot_id');save(c/f'reconnect-{reconnect+1}.json',{'returncode':again.returncode,'stdout':again.stdout.decode(errors='replace'),'stderr':again.stderr.decode(errors='replace')});assert again.returncode==0 and again.stdout.decode().strip()==boot_id,(again.returncode,again.stdout,again.stderr)
                     observations['independent_reconnects_same_boot']=3
+                    # Kill only the owned daemon PID; its supervisor must restart
+                    # it without changing the boot UUID or per-boot server key.
+                    restart=ssh([],key,known,p,'kill -TERM "$(cat /run/validloader/usb.pid)"');assert restart.returncode==0
+                    deadline=time.monotonic()+15
+                    while True:
+                        again=ssh([],key,known,p,'cat /proc/sys/kernel/random/boot_id')
+                        if again.returncode==0:break
+                        assert time.monotonic()<deadline,again.stderr.decode(errors='replace');time.sleep(.3)
+                    assert again.stdout.decode().strip()==boot_id
+                    observations['supervised_daemon_restart_same_boot_and_host_key']=True
                     results[name]={'result':'PASS',**observations};save(c/'result.json',results[name])
                 finally:
                     proc.terminate()

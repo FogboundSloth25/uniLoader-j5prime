@@ -19,13 +19,13 @@ def main():
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip();assert commit==manifest['loader_commit'],'Checkout must match tested CI source'
  for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch']:
   assert (ci/'kernel-input'/name).read_bytes()==(R.EXPERIMENT/name).read_bytes(),'Kernel source changed: '+name
- for source in ['usb-ssh-init','validloader-usb-ssh','validloader-find-udc']:
+ for source in ['usb-ssh-init','validloader-usb-ssh','validloader-find-udc','validloader-supervise']:
   _,_,entries=R.records((stage/'kernel-input/initramfs.cpio.gz').read_bytes());name='usb-ssh-init' if source=='usb-ssh-init' else 'usr/sbin/'+source;assert entries[name]['data']==(R.EXPERIMENT/source).read_bytes()
  loader=(stage/'uniLoader.bin').read_bytes();assert sha(loader)==manifest['raw_loader_sha256']
  for name,row in manifest['embedded_payloads'].items():assert sha(loader[row['offset']:row['offset']+row['bytes']])==row['sha256'],name
  image=(ci/'kernel-input/Image').read_bytes();dtb=(stage/'on5xelte-smoke.dtb').read_bytes();assert sha(image)==manifest['embedded_payloads']['kernel']['sha256'] and sha(dtb)==manifest['embedded_payloads']['dtb']['sha256']
- original=(ci/'kernel-input/original-initramfs.cpio.gz').read_bytes();neutral,neutral_proof=R.build(original,ci/'apk');qualified_neutral=(stage/'kernel-input/initramfs.cpio.gz').read_bytes();assert gzip.decompress(neutral)==gzip.decompress(qualified_neutral),'Neutral CPIO differs from qualified CI payload';neutral=qualified_neutral
- authorized=R.public_key(a.authorized_key.read_bytes());ramdisk,proof=R.build(original,ci/'apk',authorized);_,_,old=R.records(neutral);_,_,new=R.records(ramdisk);assert set(new)-set(old)=={'root/.ssh','root/.ssh/authorized_keys'} and all(new[n]['raw']==v['raw'] for n,v in old.items())
+ original=(ci/'kernel-input/original-initramfs.cpio.gz').read_bytes();neutral,neutral_proof=R.build(original,ci/'apk',lab_dir=ci/'lab');qualified_neutral=(stage/'kernel-input/initramfs.cpio.gz').read_bytes();assert gzip.decompress(neutral)==gzip.decompress(qualified_neutral),'Neutral CPIO differs from qualified CI payload';neutral=qualified_neutral
+ authorized=R.public_key(a.authorized_key.read_bytes());ramdisk,proof=R.build(original,ci/'apk',authorized,lab_dir=ci/'lab');_,_,old=R.records(neutral);_,_,new=R.records(ramdisk);assert set(new)-set(old)=={'root/.ssh','root/.ssh/authorized_keys'} and all(new[n]['raw']==v['raw'] for n,v in old.items())
  reference=a.reference.read_bytes();assert sha(reference)==a.reference_sha256;header,parts=B.unpack(reference)
  out=a.output_dir.resolve();out.mkdir(parents=True,exist_ok=False);(out/'on5xelte-smoke.dtb').write_bytes(dtb);(out/'initramfs.cpio.gz').write_bytes(ramdisk)
  (ROOT/'artifacts').mkdir(exist_ok=True)
