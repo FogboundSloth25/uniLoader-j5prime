@@ -79,10 +79,12 @@ class Backend:
         row,off,length=self.region(a);digest=a.get('sha256');job=a.get('id')
         if not isinstance(digest,str) or not re.fullmatch('[0-9a-f]{64}',digest) or not isinstance(job,str) or not re.fullmatch('[0-9a-f]{32}',job):raise ProtocolError('Invalid write identity/digest')
         last=self.status()
-        if last.get('id')==job:raise ProtocolError('Operation ID already consumed; use status, never replay write')
+        consumed=self.root/'operations';consumed.mkdir(mode=0o700,exist_ok=True)
+        if (consumed/job).exists() or last.get('id')==job:raise ProtocolError('Operation ID already consumed; use status, never replay write')
         # All writes are fully staged in bounded RAM in v1; no oversize fake support.
         limit=min(64*1024*1024,self.config.get('max_write_bytes',64*1024*1024))
         if length>limit:raise ProtocolError('Write exceeds bounded RAM transaction limit; split explicit sector ranges')
+        with (consumed/job).open('x')as marker:marker.write(digest+'\n');marker.flush();os.fsync(marker.fileno())
         p=self.root/'incoming.bin';f=p.open('w+b');p.chmod(0o600)
         self.stage={'row':row,'offset':off,'length':length,'sha256':digest,'id':job,'received':0,'hash':hashlib.sha256(),'file':f,'path':p}
         return {'receiving':True,'id':job,'max_chunk':MAX_DATA,'length':length}

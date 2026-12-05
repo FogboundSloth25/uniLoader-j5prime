@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Raw USB bulk streams; TLS framing lives above this module."""
-import os, select, struct, threading, time
+import errno, fcntl, os, select, struct, threading, time
 from pathlib import Path
 from pfm_protocol import ProtocolError
 INTERFACE=(255,86,1)
@@ -79,6 +79,10 @@ class FunctionFS:
             while not self.closed and not stop() and (not self.enabled or not self.started or self.epoch==previous):self.condition.wait(1)
             if stop():raise InterruptedError('PFM stop requested')
             if self.closed:raise EOFError('FunctionFS closed')
+            for fd in (self.rx,self.tx):
+                try:fcntl.ioctl(fd,0x6702) # FUNCTIONFS_FIFO_FLUSH
+                except OSError as error:
+                    if error.errno not in (errno.EOPNOTSUPP,errno.ENOTTY):raise
             return EndpointStream(self,self.epoch)
     def close(self):
         self.closed=True
