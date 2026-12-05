@@ -19,11 +19,15 @@ def run(args, out):
 p = argparse.ArgumentParser()
 p.add_argument('--source', required=True, type=Path)
 p.add_argument('--header', required=True, type=Path)
+p.add_argument('--binding', required=True, type=Path)
 p.add_argument('--out', required=True, type=Path)
 p.add_argument('--native-only', action='store_true')
 a = p.parse_args()
 out = a.out
 out.mkdir(parents=True, exist_ok=True)
+binding = a.binding.read_text()
+assert ('      - items:\n          - const: samsung,exynos7570-dw-mshc-smu\n'
+        '          - const: samsung,exynos7870-dw-mshc-smu') in binding, 'Missing7570 binding in actual patched tree'
 text = a.source.read_text()
 start = text.index('static int dw_mci_exynos_config_smu(')
 end = text.index('\n}', start) + 2
@@ -144,7 +148,9 @@ if not a.native_only:
     assert b'STORAGE_SMU_TEST=PASS' in run(['qemu-aarch64', '-cpu', 'cortex-a53', str(out / 'arm64')], out / 'arm64.txt')
     arm = 'PASS'
 r = {'result': 'PASS', 'source_sha256': sha(a.source.read_bytes()),
-     'header_sha256': sha(a.header.read_bytes()), 'function_sha256': sha(function.encode()),
+     'header_sha256': sha(a.header.read_bytes()), 'binding_sha256': sha(a.binding.read_bytes()),
+     'binding_preflight': '7570/7870 pair present before full compile; full dt-schema still mandatory',
+     'function_sha256': sha(function.encode()),
      'runner_sha256': sha(Path(__file__).read_bytes()), 'ARM64': arm, 'ASan_UBSan': 'PASS',
      'permission7570': '0xf1 OEM full bypass; not NAND write protection',
      'FMP_security': 'SMC0xc2001810/SECURITY8/EMMC0_0x13541000/DESC_OFF0 before MMIO',

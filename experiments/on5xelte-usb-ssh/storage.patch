@@ -138,3 +138,15 @@
  	{ .compatible = "samsung,exynos4412-dw-mshc",
  			.data = &exynos_drv_data, },
  	{ .compatible = "samsung,exynos5250-dw-mshc",
+--- a/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
++++ b/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
+@@ -26,6 +26,9 @@
+           - samsung,exynos7-dw-mshc-smu
+           - samsung,exynos7870-dw-mshc
+           - samsung,exynos7870-dw-mshc-smu
++      - items:
++          - const: samsung,exynos7570-dw-mshc-smu
++          - const: samsung,exynos7870-dw-mshc-smu
+       - items:
+           - enum:
+               - samsung,exynos5433-dw-mshc-smu
