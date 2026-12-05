@@ -38,7 +38,7 @@ for name in ['on5xelte-smp-verbose','on5xelte-usb-ssh']:
   if m:selected[m[1]]=line
 Path(sys.argv[1]).write_text('\n'.join(selected.values())+'\n')
 PYFRAGMENT
-cp experiments/on5xelte-usb-ssh/{usb-cmu.patch,buttons.patch,pmic-irq-fault.patch,binding-examples.patch,source-lock.json,apk-lock.json} "$out/kernel-input/"
+cp experiments/on5xelte-usb-ssh/{usb-cmu.patch,buttons.patch,pmic-irq-fault.patch,binding-examples.patch,touch.patch,touch-source-lock.json,source-lock.json,apk-lock.json} "$out/kernel-input/"
 
 cp experiments/on5xelte-smp-verbose/verbose-init "$out/verbose-init"
 git init "$build/linux"
@@ -52,7 +52,7 @@ git -C "$build/linux" checkout --detach FETCH_HEAD
 [[ "$(git -C "$build/linux" hash-object drivers/video/fbdev/simplefb.c)" == 75284ebbe333f6a3708a90da7411b8821979f0f1 ]]
 git -C "$build/linux" apply --check --whitespace=error-all "$out/kernel-input/early-framebuffer.patch"
 git -C "$build/linux" apply "$out/kernel-input/early-framebuffer.patch"
-for patch in usb-cmu buttons pmic-irq-fault binding-examples; do
+for patch in usb-cmu buttons pmic-irq-fault binding-examples touch; do
  git -C "$build/linux" apply --check --whitespace=error-all "$out/kernel-input/$patch.patch"
  git -C "$build/linux" apply "$out/kernel-input/$patch.patch"
 done
@@ -79,14 +79,14 @@ for line in ['CONFIG_ON5XELTE_EARLYCON=y','CONFIG_ARCH_USE_MEMREMAP_PROT=y','CON
 assert '# CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER is not set' in actual
 old=set((out/'baseline.config').read_text().splitlines());(out/'config-diff.json').write_text(json.dumps({'added':sorted(actual-old),'removed':sorted(old-actual)},indent=2)+'\n')
 PY
-schemas='clock/samsung,exynos7570-cmu.yaml:usb/samsung,exynos-dwc3.yaml:phy/samsung,usb3-drd-phy.yaml:soc/samsung/exynos-pmu.yaml:pinctrl/samsung,pinctrl.yaml:pinctrl/samsung,pinctrl-wakeup-interrupt.yaml:soc/samsung/samsung,exynos7570-speedy.yaml:regulator/samsung,s2mpu06-pmic.yaml'
+schemas='clock/samsung,exynos7570-cmu.yaml:usb/samsung,exynos-dwc3.yaml:phy/samsung,usb3-drd-phy.yaml:soc/samsung/exynos-pmu.yaml:pinctrl/samsung,pinctrl.yaml:pinctrl/samsung,pinctrl-wakeup-interrupt.yaml:soc/samsung/samsung,exynos7570-speedy.yaml:regulator/samsung,s2mpu06-pmic.yaml:i2c/samsung,s3c2410-i2c.yaml:input/syna,rmi4.yaml'
 make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- DT_SCHEMA_FILES="$schemas" dt_binding_check > "$out/kernel-input/binding-check.txt" 2>&1
 if grep -E 'Warning \(|from schema \$id:|Error:|error:' "$out/kernel-input/binding-check.txt"; then
   echo 'Binding validation reported diagnostics' >&2
   exit 1
 fi
 cp "$build/linux/Documentation/devicetree/bindings/processed-schema.json" "$out/kernel-input/processed-schema.json"
-make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- drivers/video/console/on5xelte_earlycon.o drivers/video/fbdev/simplefb.o drivers/video/fbdev/core/fbmem.o drivers/clk/samsung/clk-exynos7570.o drivers/usb/dwc3/dwc3-exynos.o drivers/phy/samsung/phy-exynos5-usbdrd.o drivers/pinctrl/samsung/pinctrl-exynos-arm64.o drivers/pinctrl/samsung/pinctrl-samsung.o drivers/soc/samsung/exynos-speedy.o drivers/mfd/s2mpu06.o drivers/input/misc/s2mpu06-pwrkey.o drivers/input/keyboard/gpio_keys.o | tee "$out/kernel-input/touched-build.txt"
+make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- drivers/video/console/on5xelte_earlycon.o drivers/video/fbdev/simplefb.o drivers/video/fbdev/core/fbmem.o drivers/clk/samsung/clk-exynos7570.o drivers/usb/dwc3/dwc3-exynos.o drivers/phy/samsung/phy-exynos5-usbdrd.o drivers/pinctrl/samsung/pinctrl-exynos-arm64.o drivers/pinctrl/samsung/pinctrl-samsung.o drivers/soc/samsung/exynos-speedy.o drivers/mfd/s2mpu06.o drivers/input/misc/s2mpu06-pwrkey.o drivers/input/keyboard/gpio_keys.o drivers/i2c/busses/i2c-s3c2410.o drivers/input/rmi4/rmi_core.o drivers/input/rmi4/rmi_i2c.o | tee "$out/kernel-input/touched-build.txt"
 make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image > "$out/kernel-input/image-build.txt" 2>&1
 cp "$build/linux/arch/arm64/boot/Image" "$out/kernel-input/Image"
 cp "$build/linux/System.map" "$out/kernel-input/System.map"

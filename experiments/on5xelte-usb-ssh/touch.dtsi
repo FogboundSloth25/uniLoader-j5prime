@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* SM-G570F rev04 stock/runtime route. No sibling CE GPIO or guessed rails. */
+/ {
+    aliases { pinctrl7 = &pinctrl_touch; };
+    cmu_peri: clock-controller@101f0000 {
+        compatible = "samsung,exynos7570-cmu-peri";
+        reg = <0 0x101f0000 0x1000>;
+        #clock-cells = <1>;
+        clock-names = "oscclk";
+        clocks = <&oscclk>;
+    };
+    pinctrl_touch: pinctrl@139d0000 {
+        compatible = "samsung,exynos7570-pinctrl";
+        reg = <0 0x139d0000 0x1000>;
+        interrupts = <GIC_SPI 440 IRQ_TYPE_LEVEL_HIGH>;
+        gpc3: gpc3-gpio-bank {
+            gpio-controller;
+            #gpio-cells = <2>;
+            interrupt-controller;
+            #interrupt-cells = <2>;
+        };
+        gpd2: gpd2-gpio-bank {
+            gpio-controller;
+            #gpio-cells = <2>;
+            interrupt-controller;
+            #interrupt-cells = <2>;
+        };
+        i2c_tsp_bus: i2c-tsp-bus-pins {
+            samsung,pins = "gpc3-0", "gpc3-1";
+            samsung,pin-function = <2>;
+            samsung,pin-pud = <1>;
+            samsung,pin-drv = <0>;
+        };
+        tsp_irq: tsp-irq-pins {
+            samsung,pins = "gpc3-2";
+            samsung,pin-function = <15>;
+            samsung,pin-pud = <0>;
+            samsung,pin-drv = <0>;
+        };
+    };
+    i2c_tsp: i2c@13840000 {
+        compatible = "samsung,exynos7570-i2c", "samsung,s3c2440-i2c";
+        reg = <0 0x13840000 0x100>;
+        interrupts = <GIC_SPI 425 IRQ_TYPE_LEVEL_HIGH>;
+        clock-names = "i2c";
+        clocks = <&cmu_peri CLK_GOUT_PERI_I2C_TSP_PCLK>;
+        pinctrl-names = "default";
+        pinctrl-0 = <&i2c_tsp_bus>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        samsung,i2c-max-bus-freq = <400000>;
+        touchscreen@4b {
+            compatible = "samsung,on5xelte-rmi4", "syna,rmi4-i2c";
+            reg = <0x4b>;
+            interrupt-parent = <&gpc3>;
+            interrupts = <2 IRQ_TYPE_LEVEL_LOW>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&tsp_irq>;
+            syna,reset-delay-ms = <150>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            rmi4-f11@11 {
+                reg = <0x11>;
+                syna,sensor-type = <1>;
+            };
+            rmi4-f12@12 {
+                reg = <0x12>;
+                syna,sensor-type = <1>;
+            };
+        };
+    };
+};

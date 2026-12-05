@@ -54,3 +54,14 @@ CONFIG_INPUT_S2MPU06_PWRKEY=y
 
 # The hardware lab uses fbdev ioctl/mmap; fbcon alone does not expose /dev/fb0.
 CONFIG_FB_DEVICE=y
+
+# Exact-board touch input; F01 is part of the RMI4 core, not a Kconfig option.
+CONFIG_I2C=y
+CONFIG_I2C_S3C2410=y
+CONFIG_RMI4_CORE=y
+CONFIG_RMI4_I2C=y
+CONFIG_RMI4_F11=y
+CONFIG_RMI4_F12=y
+# CONFIG_RMI4_F34 is not set
+# CONFIG_RMI4_F54 is not set
+# CONFIG_RMI4_F55 is not set

@@ -1,0 +1,54 @@
+{
+  "kernel": "torvalds/linux@fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+  "exact_upstream_files": [
+    {
+      "path": "drivers/i2c/busses/i2c-s3c2410.c",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "url": "https://api.github.com/repos/torvalds/linux/contents/drivers/i2c/busses/i2c-s3c2410.c?ref=fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "git_blob": "35583d7f34a7403c349b4f8dff9d6cec18e37688",
+      "sha256": "cd16762d5a8e211a5acaa4433201631a2c62124e8556f390c1fc1a30c0302b44"
+    },
+    {
+      "path": "Documentation/devicetree/bindings/input/syna,rmi4.yaml",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "url": "https://api.github.com/repos/torvalds/linux/contents/Documentation/devicetree/bindings/input/syna,rmi4.yaml?ref=fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "git_blob": "fb4804ac3544ddc4b317ec613664d8d6bcf333bb",
+      "sha256": "d0914af34b5857168441ba28f8c712fd820a2071beead9cef641b4e3fcd5b72a"
+    },
+    {
+      "path": "Documentation/devicetree/bindings/i2c/samsung,s3c2410-i2c.yaml",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "url": "https://api.github.com/repos/torvalds/linux/contents/Documentation/devicetree/bindings/i2c/samsung,s3c2410-i2c.yaml?ref=fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "git_blob": "07600b49f2f9c84c136e99999aafc9f38e108779",
+      "sha256": "e77bdc6e001bda1ada5ac073b620fdc1fdd32d74c41314afb200052add7513c2"
+    },
+    {
+      "path": "drivers/input/rmi4/rmi_i2c.c",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "url": "https://api.github.com/repos/torvalds/linux/contents/drivers/input/rmi4/rmi_i2c.c?ref=fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "git_blob": "b0b36ddb2760d5ae24d87e19f1d377d92123d8fd",
+      "sha256": "56581b09ccd9e90a9b8d0a2b9f5a3de07f9d0d32c389f0c5763df2e709c9c70a"
+    }
+  ],
+  "board_authority": "SM-G570F rev04 selected BOOT and TWRP runtime DT, GPL oracle awab228/OmerKernel@7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+  "wiring": {
+    "i2c_mmio": "0x13840000",
+    "address": "0x4b",
+    "i2c_SPI": 425,
+    "pinctrl_mmio": "0x139d0000",
+    "pinctrl_alias": 7,
+    "pinctrl_SPI": 440,
+    "attention": "gpc3-2 level-low",
+    "bus_pins": [
+      "gpc3-0",
+      "gpc3-1"
+    ]
+  },
+  "policy": "Firmware-powered handoff explicitly identified by board compatible, no dummy supplies/rail/firmware writes; normal F01 reset150ms and discovered input configuration only; F34/F54/F55 disabled",
+  "not_qualified": [
+    "physical RMI4 function descriptors",
+    "cold-start power ownership",
+    "suspend/resume",
+    "touch events before device trial"
+  ]
+}

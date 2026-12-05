@@ -9,7 +9,7 @@ def module(name,path):
  s=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 S=module('smp',ROOT/'scripts/ci/on5xelte-smp-verbose-qemu.py');R=module('usbroot',ROOT/'scripts/ci/on5xelte-usb-rootfs.py');B=module('legacy',ROOT/'scripts/package-on5xelte-diagnostic.py')
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--ci-dir',type=Path,required=True);p.add_argument('--stage',choices=['usb','volume','keys'],required=True);p.add_argument('--reference',type=Path,required=True);p.add_argument('--reference-sha256',required=True);p.add_argument('--authorized-key',type=Path,required=True);p.add_argument('--output-dir',type=Path,required=True);a=p.parse_args();ci=a.ci_dir.resolve();stage=ci/('phone-usb-ssh'+{'usb':'','volume':'-volume','keys':'-keys'}[a.stage]);verified=set()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--ci-dir',type=Path,required=True);p.add_argument('--stage',choices=['usb','volume','keys','touch'],required=True);p.add_argument('--reference',type=Path,required=True);p.add_argument('--reference-sha256',required=True);p.add_argument('--authorized-key',type=Path,required=True);p.add_argument('--output-dir',type=Path,required=True);a=p.parse_args();ci=a.ci_dir.resolve();stage=ci/('phone-usb-ssh'+{'usb':'','volume':'-volume','keys':'-keys','touch':'-touch'}[a.stage]);verified=set()
  for line in (ci/'SHA256SUMS').read_text().splitlines():
   digest,name=line.split(None,1);name=name.lstrip('* ');f=(ci/name).resolve();assert f.is_relative_to(ci) and f.is_file() and sha(f.read_bytes())==digest,name;verified.add(name)
  for name in ['usb-ssh/result.json','result.json',str(stage.relative_to(ci)/'manifest.json')]:assert name in verified,name
@@ -17,7 +17,7 @@ def main():
  manifest=json.loads((stage/'manifest.json').read_text());assert manifest['target']=='SM-G570F/on5xelte' and manifest['purpose']=='linux-usb-ssh-ecm-v1' and manifest['network_or_SSH'] is True and manifest['authorization_present'] is False
  assert manifest['qemu_usb_ssh'].startswith('PASS:') and manifest['qemu_smp_verbose'].startswith('PASS:') and not manifest['kernel_input']['block_storage_support']
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip();assert commit==manifest['loader_commit'],'Checkout must match tested CI source'
- for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch']:
+ for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch','touch.patch']:
   assert (ci/'kernel-input'/name).read_bytes()==(R.EXPERIMENT/name).read_bytes(),'Kernel source changed: '+name
  for source in ['usb-ssh-init','validloader-usb-ssh','validloader-find-udc','validloader-supervise']:
   _,_,entries=R.records((stage/'kernel-input/initramfs.cpio.gz').read_bytes());name='usb-ssh-init' if source=='usb-ssh-init' else 'usr/sbin/'+source;assert entries[name]['data']==(R.EXPERIMENT/source).read_bytes()

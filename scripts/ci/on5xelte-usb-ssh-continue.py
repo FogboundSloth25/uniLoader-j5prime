@@ -20,7 +20,7 @@ def main():
   digest,name=line.split(None,1);p=saved/name;assert p.is_file() and sha(p.read_bytes())==digest,name
  assert sha((saved/'kernel-input/Image').read_bytes())==cache['Image_sha256']
  result=json.loads((saved/'result.json').read_text());assert result['result']=='PASS' and len(result['cases'])==8 and all(x['result']=='PASS'for x in result['cases'].values())
- for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch']:assert (e/name).read_bytes()==(saved/'kernel-input'/name).read_bytes(),'Kernel source changed; dispatch fresh_kernel=true: '+name
+ for name in ['usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','touch.patch']:assert (e/name).read_bytes()==(saved/'kernel-input'/name).read_bytes(),'Kernel source changed; dispatch fresh_kernel=true: '+name
  assert (ROOT/'experiments/on5xelte-smp-verbose/early-framebuffer.patch').read_bytes()==(saved/'kernel-input/early-framebuffer.patch').read_bytes()
  selected={}
  for name in ['on5xelte-smp-verbose','on5xelte-usb-ssh']:
@@ -39,7 +39,7 @@ def main():
  if current_schema:(out/'schema-versions-current.txt').write_bytes(current_schema)
  (out/'runtime-toolchain.txt').write_text(subprocess.check_output(['aarch64-linux-gnu-gcc','--version'],text=True)+subprocess.check_output(['qemu-system-aarch64','--version'],text=True))
  if (out/'usb-ssh').exists():(out/'usb-ssh').rename(out/f'previous-usb-ssh-failure-{cache["run"]}')
- for name in ['phone-usb-ssh','phone-usb-ssh-volume','phone-usb-ssh-keys']:
+ for name in ['phone-usb-ssh','phone-usb-ssh-volume','phone-usb-ssh-keys','phone-usb-ssh-touch']:
   if (out/name).exists():(out/name).rename(out/f'previous-{name}-{cache["run"]}')
  (out/'inherited-validation.json').write_text(json.dumps({'completed_kernel_and_SMP_gates':cache,'new_run':os.environ['GITHUB_RUN_ID'],'new_source':os.environ['GITHUB_SHA'],'not_repeated':['kernel compile','touched objects','eight passed SMP/framebuffer controls'],'remaining':['strict corrected binding examples','SSH PTY/transfers/reconnect/isolation/missing-key','three phone DT validations']},indent=2)+'\n')
  base=build/'baseline';(base/'kernel-input').mkdir(parents=True);(base/'qemu').mkdir();shutil.copyfile(out/'kernel-input/original-initramfs.cpio.gz',base/'kernel-input/initramfs.cpio.gz');shutil.copyfile(out/'baseline-loader.config',base/'loader.config');shutil.copyfile(out/'baseline-qemu-loader.config',base/'qemu/loader.config')
@@ -53,7 +53,7 @@ def main():
   assert archive.stat().st_size==sc['artifact_bytes'] and 'sha256:'+sha(archive.read_bytes())==sc['artifact_digest']
   with zipfile.ZipFile(archive) as z:
    assert z.testzip() is None
-   for patch in ['early-framebuffer.patch','usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch']:assert z.read('kernel-input/'+patch)==(saved/'kernel-input'/patch).read_bytes(),patch
+   for patch in ['early-framebuffer.patch','usb-cmu.patch','buttons.patch','pmic-irq-fault.patch','binding-examples.patch','touch.patch']:assert z.read('kernel-input/'+patch)==(saved/'kernel-input'/patch).read_bytes(),patch
    data=z.read('kernel-input/processed-schema.json');assert sha(data)==sc['processed_schema_sha256']
   schema=build/'completed-schema.json';schema.write_bytes(data);schema_origin=sc;shutil.copyfile(schema,out/'kernel-input/processed-schema.json')
  if schema.exists() and (saved/'kernel-input/binding-examples.patch').read_bytes()==(e/'binding-examples.patch').read_bytes():
@@ -66,12 +66,12 @@ def main():
   (out/'inherited-binding-validation.json').write_text(json.dumps({'run':schema_origin['run'],'artifact_digest':schema_origin['artifact_digest'],'processed_schema_sha256':sha(schema.read_bytes()),'headers':'exact source-pinned standalone DT context; not a kernel source/build substitution'},indent=2)+'\n')
  else:
   linux=build/'linux';run(['git','init',str(linux)]);run(['git','-C',str(linux),'remote','add','origin','https://github.com/torvalds/linux.git']);run(['git','-C',str(linux),'fetch','--depth=1','origin','refs/tags/v7.4-rc5']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','FETCH_HEAD'],text=True).strip()=='c8cbaa094f4f7cc4e4d5a1e3ea7be5dfb362dcbb';run(['git','-C',str(linux),'checkout','--detach','FETCH_HEAD']);assert subprocess.check_output(['git','-C',str(linux),'rev-parse','HEAD'],text=True).strip()=='fe6ff8d5d675c01793b9f051d16055dd4aa75244'
-  for patch in [ROOT/'experiments/on5xelte-smp-verbose/early-framebuffer.patch',e/'usb-cmu.patch',e/'buttons.patch',e/'pmic-irq-fault.patch',e/'binding-examples.patch']:
+  for patch in [ROOT/'experiments/on5xelte-smp-verbose/early-framebuffer.patch',e/'usb-cmu.patch',e/'buttons.patch',e/'pmic-irq-fault.patch',e/'binding-examples.patch',e/'touch.patch']:
    run(['git','-C',str(linux),'apply','--check','--whitespace=error-all',str(patch)]);run(['git','-C',str(linux),'apply',str(patch)])
   # This new patch may change binding examples only, never compiled sources.
   names=subprocess.check_output(['git','apply','--numstat',str(e/'binding-examples.patch')],text=True).splitlines();assert names and all(x.split('\t')[2].endswith('.yaml')for x in names)
   shutil.copyfile(e/'binding-examples.patch',out/'kernel-input/binding-examples.patch')
-  schemas='clock/samsung,exynos7570-cmu.yaml:usb/samsung,exynos-dwc3.yaml:phy/samsung,usb3-drd-phy.yaml:soc/samsung/exynos-pmu.yaml:pinctrl/samsung,pinctrl.yaml:pinctrl/samsung,pinctrl-wakeup-interrupt.yaml:soc/samsung/samsung,exynos7570-speedy.yaml:regulator/samsung,s2mpu06-pmic.yaml'
+  schemas='clock/samsung,exynos7570-cmu.yaml:usb/samsung,exynos-dwc3.yaml:phy/samsung,usb3-drd-phy.yaml:soc/samsung/exynos-pmu.yaml:pinctrl/samsung,pinctrl.yaml:pinctrl/samsung,pinctrl-wakeup-interrupt.yaml:soc/samsung/samsung,exynos7570-speedy.yaml:regulator/samsung,s2mpu06-pmic.yaml:i2c/samsung,s3c2410-i2c.yaml:input/syna,rmi4.yaml'
   with (out/'kernel-input/corrected-binding-check.txt').open('wb') as f:run(['make','-C',str(linux),'ARCH=arm64','CROSS_COMPILE=aarch64-linux-gnu-','DT_SCHEMA_FILES='+schemas,'dt_binding_check'],stdout=f,stderr=subprocess.STDOUT)
   text=(out/'kernel-input/corrected-binding-check.txt').read_text();assert not any(t in text for t in ['Warning (','from schema $id:','Error:','error:']),text[-6000:]
   shutil.copyfile(linux/'Documentation/devicetree/bindings/processed-schema.json',out/'kernel-input/processed-schema.json')
