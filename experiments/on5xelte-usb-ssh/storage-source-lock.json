@@ -146,10 +146,10 @@
     }
   ],
   "board_authority": "Private stock SM-G570F boot DT, dwmmc0 and FSYS pins; board-derived files are not distributed. Exact fields checked against the retained OEM pinctrl source.",
-  "limits": "Legacy SDR, eight data bits, max20MHz; width-only experiment after defaultclock one-bit reads qualified. No rail/voltage/DVFS/highspeed change. FMP/security and timeout C unchanged; automatic worn-card writer refusal retained.",
+  "limits": "MMC High Speed SDR, eight data bits, max52MHz. Width8physicalbaselinePASS. No DDR/HS200/HS400, rail/voltage/DVFS/timing/pinctrl change. SamecompiledImage/FMP/timeout; automaticworncardwriterrefusalretained.",
   "timing_translation": "OEM SDMMC_CLKSEL_TIMING(div,fine,drive,sample): SDR<3,0,2,0> -> upstream sample0 drive2 divider3; DDR required by parser but no DDR capabilities exposed.",
   "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation.",
-  "hypothesis": "Stock SM-G570F routes DATA0..7 on gpr1-0..7. Existing FSYS bank has eight pins. Enabling all eight pins and bus-width8 should negotiate eight-bit legacy while retaining qualified frequency/timing/FMP/timeout code.",
+  "hypothesis": "The physical card EXT_CSD196=0x57 includes HS52. ExactpinnedMMCcore gates HS selection on cap-mmc-highspeed and switches timing before setting clock. Existing Exynos set_ios uses unchanged OEM SDR tuple. Enable only HS capability and raise maximum to52MHz; physicalmode/frequency/hash qualificationrequired.",
   "physical_write": "No automatic deployment from CI. BOOT-only hardware iterations require recorded operator scope; non-BOOT writes remain excluded.",
   "withdrawn_candidate": "SMU0x61 without non-secure-write did not provide usable read access on physical SM-G570F. Permission bit names alone do not establish NAND protection.",
   "timeout_policy": {
@@ -171,6 +171,18 @@
       "bus-width8"
     ],
     "other_controls": "Same legacySDR,max20MHz,timing,pulls,drive,voltages,clocks,compiledImage",
-    "falsifier": "Wrongnegotiatedwidth, missingBOOT, changedkernelnotes, hashmismatch or anynewMMCwarning/error rejects candidate"
+    "falsifier": "Wrongnegotiatedwidth, missingBOOT, changedkernelnotes, hashmismatch or anynewMMCwarning/error rejects candidate",
+    "physical_result": "PASSsource4e8e061;8-bitios/runtimeDT;threecompleteBOOTreadsandlocal9.726MiB/s; noMMCerrors"
+  },
+  "speed_qualification": {
+    "baseline_source": "4e8e061145d718b37dd037c7ef27a49f3ed2a6bd",
+    "allowed_DT_delta": [
+      "max-frequency52000000",
+      "cap-mmc-highspeed"
+    ],
+    "card_type": "0x57includesHS52; decodedfromprivateOEMEXT_CSD; rawpayloadnotpublished",
+    "other_controls": "SameImage,8bit,pins,SDRsample0drive2div3,rails,FMP,timeoutfixes",
+    "falsifier": "NotMMCHStiming1, changedwidth, noactualfrequencyincrease, missingBOOT, datahashmismatch or MMCerrors/warningsrejectcandidate",
+    "boundary": "NoDDS/HS200/HS400tuningclaims; noNANDdatawrites"
   }
 }

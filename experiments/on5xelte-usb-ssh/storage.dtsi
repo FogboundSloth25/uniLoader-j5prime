@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Exact SM-G570F eMMC route. Width qualification: legacy SDR, eight data bits,
- * max 20 MHz card clock; firmware-owned rails and SMU policy are retained.
+/* Exact SM-G570F eMMC route. Speed qualification: MMC High Speed SDR, eight data bits,
+ * max 52 MHz card clock; firmware-owned rails and SMU policy are retained.
  * No automatic filesystem mounts or writes are introduced by this stage.
  */
 / {
@@ -56,7 +56,8 @@
         no-sd;
         no-sdio;
         bus-width = <8>;
-        max-frequency = <20000000>;
+        max-frequency = <52000000>;
+        cap-mmc-highspeed;
         fifo-depth = <64>;
         samsung,dw-mshc-ciu-div = <3>;
         /* OEM (div,fine,drive,sample) -> upstream (sample,drive). */

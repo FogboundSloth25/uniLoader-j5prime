@@ -82,3 +82,21 @@ validated anew. Physical acceptance requires eight-bit negotiation at the same
 clock, unchanged kernel notes, repeated small/large direct and buffered BOOT
 hashes, and no MMC warning even if the read returns success. High-speed and
 tuning are separate later experiments. Worn-card automatic writes stay refused.
+
+## Eight-bit acceptance and separate high-speed SDR trial
+
+Source 4e8e061 selected eight-bit legacy mode on the phone. The same three full
+BOOT captures agreed without MMC errors. On-phone direct reading took 3.29 s
+for 32 MiB (9.726 MiB/s), versus 24.81 s for the one-bit baseline. The driver
+clock-programming log and CMU tree retain the same clock. The cached actual_clock
+field disappeared after a width-only setup_bus call; pinned common code resets
+it before a conditional clock update. This reporting limitation is recorded,
+not treated as a zero-frequency or electrical measurement.
+
+The next DT-only trial adds cap-mmc-highspeed and raises max-frequency to 52 MHz.
+The privately captured card type includes HS52; the pinned core selects MMC HS
+timing from that intersection. Width, pins, SDR sample0/drive2/div3, rails, FMP,
+Image and timeout fixes stay unchanged. Acceptance requires MMC HS timing, eight
+bits, an increased programmed clock, exact repeated BOOT hashes and no MMC
+errors, followed by a local direct-read measurement. No DDR/HS200/HS400 capability
+is enabled. Writes and worn-media endurance remain unqualified.
