@@ -63,3 +63,22 @@ Only after this passes should width and high-speed modes be qualified separately
 
 Pinned OEM/mainline file identities are in `storage-source-lock.json`.
 Private physical captures stay outside the repository.
+
+## Physical one-bit acceptance and next width experiment
+
+Source 5d1fe6b was flashed once to BOOT on the SM-G570F. At an ordinary boot,
+the card and all partitions enumerated without a manual clock override. Three
+complete 32 MiB BOOT reads (4 KiB direct, 4 KiB buffered, 1 MiB direct) matched
+each other and the installed image prefix, with no MMC errors. One subsequent
+on-phone O_DIRECT read to /dev/null took 24.81 s (1.290 MiB/s). Cached ios was
+legacy one-bit, 20 MHz requested and 10.918 MHz actual. This is a BOOT-window
+read result; it does not qualify writes, the entire card, endurance or full speed.
+
+The next candidate changes only the data pin list to the stock DATA0..7 route
+and bus-width to eight. The 20 MHz ceiling, legacy timing, pulls, drive, rails,
+FMP and both timeout fixes remain unchanged. CI reuses the independently hashed
+compiled Image only after patch/config equality; phone DTs and schemas are
+validated anew. Physical acceptance requires eight-bit negotiation at the same
+clock, unchanged kernel notes, repeated small/large direct and buffered BOOT
+hashes, and no MMC warning even if the read returns success. High-speed and
+tuning are separate later experiments. Worn-card automatic writes stay refused.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Exact SM-G570F eMMC route. First qualification: legacy SDR, one data bit,
+/* Exact SM-G570F eMMC route. Width qualification: legacy SDR, eight data bits,
  * max 20 MHz card clock; firmware-owned rails and SMU policy are retained.
  * No automatic filesystem mounts or writes are introduced by this stage.
  */
@@ -34,7 +34,8 @@
             samsung,pin-drv = <2>;
         };
         emmc_dat0: emmc-data-pins {
-            samsung,pins = "gpr1-0";
+            samsung,pins = "gpr1-0", "gpr1-1", "gpr1-2", "gpr1-3",
+                           "gpr1-4", "gpr1-5", "gpr1-6", "gpr1-7";
             samsung,pin-function = <2>;
             samsung,pin-pud = <3>;
             samsung,pin-drv = <2>;
@@ -54,7 +55,7 @@
         non-removable;
         no-sd;
         no-sdio;
-        bus-width = <1>;
+        bus-width = <8>;
         max-frequency = <20000000>;
         fifo-depth = <64>;
         samsung,dw-mshc-ciu-div = <3>;

@@ -36,6 +36,12 @@ def main():
   dest=out/p.name
   if p.is_dir():shutil.copytree(p,dest,dirs_exist_ok=True)
   else:shutil.copyfile(p,dest)
+ # Board-profile metadata may change without a compiled-source change.
+ # Retain the exact source ledger while exporting the current DT contract.
+ current_lock=json.loads((e/'storage-source-lock.json').read_text())
+ inherited_lock=json.loads((saved/'kernel-input/storage-source-lock.json').read_text())
+ assert current_lock['sources']==inherited_lock['sources'],'Source ledger changed; require explicit compile/provenance review'
+ shutil.copyfile(e/'storage-source-lock.json',out/'kernel-input/storage-source-lock.json')
  if current_schema:(out/'schema-versions-current.txt').write_bytes(current_schema)
  (out/'runtime-toolchain.txt').write_text(subprocess.check_output(['aarch64-linux-gnu-gcc','--version'],text=True)+subprocess.check_output(['qemu-system-aarch64','--version'],text=True))
  if (out/'usb-ssh').exists():(out/'usb-ssh').rename(out/f'previous-usb-ssh-failure-{cache["run"]}')

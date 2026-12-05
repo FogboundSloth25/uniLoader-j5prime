@@ -1,13 +1,13 @@
 {
-  "source_commit": "f5862dc328ca579d2377e2236ab639d529571be4",
-  "artifact_id": 15926111243,
-  "Image_sha256": "f3048f98a64d872cb7d754a76a31a2aa164bae2388bacabe38ad987c756c116f",
-  "artifact_bytes": 192706407,
-  "artifact_digest": "sha256:08208b9882b20cbca02a4ac1e6ac4d73a6bfbc918af6630675603e3e0311f192",
+  "source_commit": "5d1fe6bbd84768847816f1a125acee4d0986b440",
+  "artifact_id": 15934100206,
+  "Image_sha256": "6e0d04a30d5ca91e33207ab8f3ad70daa971652e34d376ad2c3aaed531d9c8be",
+  "artifact_bytes": 193408297,
+  "artifact_digest": "sha256:ad517736b22ed4d0484bc5d868f14c1d557dbe8f17ae569c838ea848e487c271",
   "ZIP_CRC": "PASS",
-  "run": 47502800195,
-  "inventory_entries_verified": 16194,
-  "inventory_scope": "Full verified ZIP; five phone schemas including storage, exact driver source, eight loader/SMP/framebuffer controls, strict USB SSH, F12/restart fixtures and fbdev PASS; physical eMMC pending",
-  "kernel_build_run": 47502800195,
-  "kernel_build_source_commit": "f5862dc328ca579d2377e2236ab639d529571be4"
+  "run": 47522215680,
+  "inventory_entries_verified": 16220,
+  "inventory_scope": "Full independentlyverified ZIP; actualtimer/wirewatchdog Cfixtures, fivephoneschemas, eightloaderSMPcontrols, strictUSBSSH, touch/restart; physicaldefaultclocksmall+largeBOOTreadsPASS",
+  "kernel_build_run": 47522215680,
+  "kernel_build_source_commit": "5d1fe6bbd84768847816f1a125acee4d0986b440"
 }

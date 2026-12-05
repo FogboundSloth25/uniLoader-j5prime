@@ -14,7 +14,7 @@ def check(dtb,source):
  assert get(dtb,n,'reg')==['0','13540000','2000']
  assert get(dtb,n,'compatible','s')==['samsung,exynos7570-dw-mshc-smu','samsung,exynos7870-dw-mshc-smu']
  assert get(dtb,n,'interrupts')==['0','f5','4']
- assert get(dtb,n,'bus-width','u')==['1'] and get(dtb,n,'max-frequency','u')==['20000000']
+ assert get(dtb,n,'bus-width','u')==['8'] and get(dtb,n,'max-frequency','u')==['20000000']
  assert get(dtb,n,'fifo-depth','u')==['64']
  assert get(dtb,n,'samsung,dw-mshc-ciu-div')==['3']
  assert get(dtb,n,'samsung,dw-mshc-sdr-timing')==['0','2']
@@ -24,8 +24,8 @@ def check(dtb,source):
  assert get(dtb,n,'clock-names','s')==['biu','ciu']
  assert get(dtb,n,'clocks')==get(dtb,'/clock-controller@13730000','phandle')+['3']+get(dtb,'/clock-controller@13730000','phandle')+['5']
  ph=[]
- for group,pin,pud in [('emmc-clock-pins','gpr0-0','0'),('emmc-command-pins','gpr0-1','3'),('emmc-data-pins','gpr1-0','3')]:
-  path=p+'/'+group;assert get(dtb,path,'samsung,pins','s')==[pin]
+ for group,pins,pud in [('emmc-clock-pins',['gpr0-0'],'0'),('emmc-command-pins',['gpr0-1'],'3'),('emmc-data-pins',['gpr1-'+str(i) for i in range(8)],'3')]:
+  path=p+'/'+group;assert get(dtb,path,'samsung,pins','s')==pins
   assert get(dtb,path,'samsung,pin-function')==['2'] and get(dtb,path,'samsung,pin-pud')==[pud] and get(dtb,path,'samsung,pin-drv')==['2'];ph+=get(dtb,path,'phandle')
  assert get(dtb,n,'pinctrl-0')==ph
  props=set(subprocess.check_output(['fdtget','-p',str(dtb),n],text=True).split())
@@ -47,7 +47,7 @@ def check(dtb,source):
  assert 'ret = dw_mci_exynos_config_smu(host);\n\tif (ret)\n\t\treturn ret;' in text
  assert 'return dw_mci_exynos_config_smu(host);' in text
  matches=text[text.index('static const struct of_device_id dw_mci_exynos_match[]'):];assert matches.index('samsung,exynos7570-dw-mshc-smu')<matches.index('samsung,exynos7870-dw-mshc-smu')
- return {'result':'PASS','driver_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'card_bus':'legacy SDR; one bit; max20MHz; no forced DDR/8bit caps','SMU':'7570 OEM FMP_SECURITY/DESC_OFF before full0xf1 bypass, firmware/readback failure propagated; physical acceptance pending','boundary':'Actual DTB and compiled-source assertions; physical eMMC reads pending'}
+ return {'result':'PASS','driver_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'card_bus':'legacy SDR; eight bits; max20MHz; no highspeed/DDR caps','SMU':'7570 OEM FMP_SECURITY/DESC_OFF before full0xf1 bypass, firmware/readback failure propagated; physical acceptance pending','boundary':'Actual DTB and compiled-source assertions; physical eMMC reads pending'}
 def main():
  p=argparse.ArgumentParser();p.add_argument('--dtb',required=True,type=Path);p.add_argument('--source',required=True,type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args();r=check(a.dtb,a.source);a.out.write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(r))
 if __name__=='__main__':main()
