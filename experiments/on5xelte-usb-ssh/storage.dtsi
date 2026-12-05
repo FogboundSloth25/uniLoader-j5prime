@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Exact SM-G570F eMMC route. First qualification: legacy SDR, one data bit,
+ * max 20 MHz card clock; firmware-owned rails and SMU policy are retained.
+ * No automatic filesystem mounts or writes are introduced by this stage.
+ */
+/ {
+    aliases { pinctrl3 = &pinctrl_fsys; mmc0 = &emmc; };
+    pinctrl_fsys: pinctrl@13750000 {
+        compatible = "samsung,exynos7570-pinctrl";
+        reg = <0 0x13750000 0x1000>;
+        interrupts = <GIC_SPI 250 IRQ_TYPE_LEVEL_HIGH>;
+        gpr0: gpr0-gpio-bank {
+            gpio-controller; #gpio-cells = <2>;
+            interrupt-controller; #interrupt-cells = <2>;
+        };
+        gpr1: gpr1-gpio-bank {
+            gpio-controller; #gpio-cells = <2>;
+            interrupt-controller; #interrupt-cells = <2>;
+        };
+        gpr4: gpr4-gpio-bank {
+            gpio-controller; #gpio-cells = <2>;
+            interrupt-controller; #interrupt-cells = <2>;
+        };
+        emmc_clk: emmc-clock-pins {
+            samsung,pins = "gpr0-0";
+            samsung,pin-function = <2>;
+            samsung,pin-pud = <0>;
+            samsung,pin-drv = <2>;
+        };
+        emmc_cmd: emmc-command-pins {
+            samsung,pins = "gpr0-1";
+            samsung,pin-function = <2>;
+            samsung,pin-pud = <3>;
+            samsung,pin-drv = <2>;
+        };
+        emmc_dat0: emmc-data-pins {
+            samsung,pins = "gpr1-0";
+            samsung,pin-function = <2>;
+            samsung,pin-pud = <3>;
+            samsung,pin-drv = <2>;
+        };
+    };
+    emmc: mmc@13540000 {
+        compatible = "samsung,exynos7570-dw-mshc-smu", "samsung,exynos7870-dw-mshc-smu";
+        reg = <0 0x13540000 0x2000>;
+        interrupts = <GIC_SPI 245 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&cmu_fsys CLK_GOUT_FSYS_MMC_EMBD_ACLK>,
+                 <&cmu_fsys CLK_GOUT_FSYS_MMC_EMBD_SDCLKIN>;
+        clock-names = "biu", "ciu";
+        #address-cells = <1>;
+        #size-cells = <0>;
+        pinctrl-names = "default";
+        pinctrl-0 = <&emmc_clk &emmc_cmd &emmc_dat0>;
+        non-removable;
+        no-sd;
+        no-sdio;
+        bus-width = <1>;
+        max-frequency = <20000000>;
+        fifo-depth = <64>;
+        samsung,dw-mshc-ciu-div = <3>;
+        /* OEM (div,fine,drive,sample) -> upstream (sample,drive). */
+        samsung,dw-mshc-sdr-timing = <0 2>;
+        samsung,dw-mshc-ddr-timing = <2 4>;
+    };
+};

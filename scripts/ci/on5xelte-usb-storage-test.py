@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Inspect the actual phone DTB and compiled driver's conservative profile.
+
+This gate is not eMMC hardware emulation or physical read qualification.
+"""
+from pathlib import Path
+import argparse,hashlib,json,re,subprocess
+
+def get(dtb,node,prop,kind='x'):
+ return subprocess.check_output(['fdtget','-t',kind,str(dtb),node,prop],text=True).strip().split()
+def check(dtb,source):
+ n='/mmc@13540000';p='/pinctrl@13750000'
+ assert get(dtb,n,'reg')==['0','13540000','2000']
+ assert get(dtb,n,'compatible','s')==['samsung,exynos7570-dw-mshc-smu','samsung,exynos7870-dw-mshc-smu']
+ assert get(dtb,n,'interrupts')==['0','f5','4']
+ assert get(dtb,n,'bus-width','u')==['1'] and get(dtb,n,'max-frequency','u')==['20000000']
+ assert get(dtb,n,'fifo-depth','u')==['64']
+ assert get(dtb,n,'samsung,dw-mshc-ciu-div')==['3']
+ assert get(dtb,n,'samsung,dw-mshc-sdr-timing')==['0','2']
+ assert get(dtb,n,'samsung,dw-mshc-ddr-timing')==['2','4']
+ assert get(dtb,'/aliases','mmc0','s')==[n] and get(dtb,'/aliases','pinctrl3','s')==[p]
+ assert get(dtb,p,'reg')==['0','13750000','1000'] and get(dtb,p,'interrupts')==['0','fa','4']
+ assert get(dtb,n,'clock-names','s')==['biu','ciu']
+ assert get(dtb,n,'clocks')==get(dtb,'/clock-controller@13730000','phandle')+['3']+get(dtb,'/clock-controller@13730000','phandle')+['5']
+ ph=[]
+ for group,pin,pud in [('emmc-clock-pins','gpr0-0','0'),('emmc-command-pins','gpr0-1','3'),('emmc-data-pins','gpr1-0','3')]:
+  path=p+'/'+group;assert get(dtb,path,'samsung,pins','s')==[pin]
+  assert get(dtb,path,'samsung,pin-function')==['2'] and get(dtb,path,'samsung,pin-pud')==[pud] and get(dtb,path,'samsung,pin-drv')==['2'];ph+=get(dtb,path,'phandle')
+ assert get(dtb,n,'pinctrl-0')==ph
+ props=set(subprocess.check_output(['fdtget','-p',str(dtb),n],text=True).split())
+ assert {'non-removable','no-sdio','no-sd'} <= props
+ assert not {'cap-mmc-highspeed','mmc-ddr-1_8v','mmc-ddr-3_3v','mmc-hs200-1_8v','mmc-hs400-1_8v','vmmc-supply','vqmmc-supply','mmc-pwrseq','cap-mmc-hw-reset'} & props
+ text=source.read_text();m=re.search(r'static const struct dw_mci_drv_data exynos7570_drv_data = \{(.*?)\n\};',text,re.S);assert m
+ assert set(re.findall(r'\.(\w+)\s*=',m[1]))=={'common_caps','init','set_ios','parse_dt'}
+ assert '.common_caps\t\t= MMC_CAP_CMD23' in m[1]
+ start=text.index('static void dw_mci_exynos_config_smu(');stop=text.index('\n}',start);body=text[start:stop]
+ assert body.index('"samsung,exynos7570-dw-mshc-smu"')<body.index('return;')<body.index('mci_writel(')
+ matches=text[text.index('static const struct of_device_id dw_mci_exynos_match[]'):];assert matches.index('samsung,exynos7570-dw-mshc-smu')<matches.index('samsung,exynos7870-dw-mshc-smu')
+ return {'result':'PASS','driver_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'card_bus':'legacy SDR; one bit; max20MHz; no forced DDR/8bit caps','SMU':'firmware permissions retained; no broad permission write','boundary':'Actual DTB and compiled-source assertions; physical eMMC reads pending'}
+def main():
+ p=argparse.ArgumentParser();p.add_argument('--dtb',required=True,type=Path);p.add_argument('--source',required=True,type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args();r=check(a.dtb,a.source);a.out.write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(r))
+if __name__=='__main__':main()

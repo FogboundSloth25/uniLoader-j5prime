@@ -1,0 +1,57 @@
+--- a/drivers/mmc/host/dw_mmc-exynos.c
++++ b/drivers/mmc/host/dw_mmc-exynos.c
+@@ -104,6 +104,15 @@
+ static void dw_mci_exynos_config_smu(struct dw_mci *host)
+ {
+ 	struct dw_mci_exynos_priv_data *priv = host->priv;
++
++	/* First Exynos7570 storage qualification retains firmware's protection
++	 * policy. Do not grant non-secure writes across the whole eMMC here.
++	 */
++	if (of_device_is_compatible(host->dev->of_node,
++				    "samsung,exynos7570-dw-mshc-smu")) {
++		dev_info_once(host->dev, "retaining firmware eMMC SMU policy\n");
++		return;
++	}
+ 
+ 	/*
+ 	 * If Exynos is provided the Security management,
+@@ -640,6 +649,17 @@
+ 	.prepare_hs400_tuning	= dw_mci_exynos_prepare_hs400_tuning,
+ };
+ 
++/* Unlike exynos_drv_data, do not force 8-bit/1.8V DDR capabilities.
++ * The board DT selects the first qualification's legacy, one-bit bus.
++ * The 7870-SMU fallback selects the matching FIFO/register layout.
++ */
++static const struct dw_mci_drv_data exynos7570_drv_data = {
++	.common_caps		= MMC_CAP_CMD23,
++	.init			= dw_mci_exynos_priv_init,
++	.set_ios		= dw_mci_exynos_set_ios,
++	.parse_dt		= dw_mci_exynos_parse_dt,
++};
++
+ static const struct dw_mci_drv_data artpec_drv_data = {
+ 	.common_caps		= MMC_CAP_CMD23,
+ 	.init			= dw_mci_exynos_priv_init,
+@@ -651,6 +671,8 @@
+ };
+ 
+ static const struct of_device_id dw_mci_exynos_match[] = {
++	{ .compatible = "samsung,exynos7570-dw-mshc-smu",
++			.data = &exynos7570_drv_data, },
+ 	{ .compatible = "samsung,exynos4412-dw-mshc",
+ 			.data = &exynos_drv_data, },
+ 	{ .compatible = "samsung,exynos5250-dw-mshc",
+--- a/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
++++ b/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
+@@ -26,6 +26,9 @@
+           - samsung,exynos7-dw-mshc-smu
+           - samsung,exynos7870-dw-mshc
+           - samsung,exynos7870-dw-mshc-smu
++      - items:
++          - const: samsung,exynos7570-dw-mshc-smu
++          - const: samsung,exynos7870-dw-mshc-smu
+       - items:
+           - enum:
+               - samsung,exynos5433-dw-mshc-smu

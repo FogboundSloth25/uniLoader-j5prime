@@ -1,0 +1,89 @@
+{
+  "sources": [
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/mmc/host/dw_mmc-exynos.c",
+      "status": 0,
+      "blob": "6616f0cf96384c3e2c3e36b60b401f0d3dea85f9",
+      "sha256": "2217558b446157471f319ea8ea5c5374c2a50e03a9a2407ce9ae831633a78160",
+      "bytes": 20123
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml",
+      "status": 0,
+      "blob": "223fcc9f651fb49b98cf8b2ac1245aa88861ee42",
+      "sha256": "4cd48dda0da53403db7282c6b79812ce05c1a642b18e4f8c8f3d1a4e08cbfaae",
+      "bytes": 5289
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "drivers/mmc/host/dw_mmc-exynos.c",
+      "status": 0,
+      "blob": "463ab9cc18b9e33f2699ce4a3dd97439004b43ab",
+      "sha256": "7883c10b890f570222e6faac90e01c23f4bd1850ff98108ab96460dc7e5e1c68",
+      "bytes": 51440
+    },
+    {
+      "repo": "manoedinata/linux",
+      "revision": "d3ea45613b621fe94bf77735ad3ccfeec168954c",
+      "path": "drivers/mmc/host/dw_mmc-exynos.c",
+      "status": 0,
+      "blob": "ac9701a5e94ff60ae409568a4415bd232f679557",
+      "sha256": "4e80972a8e36528631002715dd0da00eb2781d2ee5b684f10c07de5ff8c8f2b7",
+      "bytes": 21703
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/mmc/host/dw_mmc-exynos.h",
+      "status": 0,
+      "blob": "0280d394a32ab493fa49c9c636fd201e84136dae",
+      "sha256": "8c55c82e7604f636942cad3f70f58671899fe23bcf47f0ab580f736b8309d110",
+      "bytes": 2366
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/mmc/host/dw_mmc.c",
+      "status": 0,
+      "blob": "ff0b25d287a94506dc7a34373f1b7e6f212485b9",
+      "sha256": "782dca3bdf376a90d8a528e63084e3b8db9e3254b133adbf208bd7236bffa379",
+      "bytes": 91614
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "drivers/mmc/host/dw_mmc-exynos.h",
+      "status": 0,
+      "blob": "badd3666dfd608ab1d8a264ed00694a91f8ef7b4",
+      "sha256": "e4d8283fa443b8ff868f968b33d96e6d7cbae4f980684b26adbf1c1f359333a4",
+      "bytes": 8152
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/mmc/core/host.c",
+      "status": 0,
+      "blob": "177eed813af3b05a9f8571fe27f045b9362770c4",
+      "sha256": "e621f2d71e194bb9d86ac2c7922173e755604dcaf79f490cc55a6c61ca6eb586",
+      "bytes": 18282
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "Documentation/devicetree/bindings/mmc/mmc-controller-common.yaml",
+      "status": 0,
+      "blob": "8b9b3b0361296ff1373a971ed2ad3e37069ed47a",
+      "sha256": "e3aa682d5b88702a06a1b99b9d9970ecd3a77fc74d5b98be9f5c1a2cf15ca381",
+      "bytes": 11538
+    }
+  ],
+  "board_authority": "Private stock SM-G570F boot DT, dwmmc0 and FSYS pins; board-derived files are not distributed. Exact fields checked against the retained OEM pinctrl source.",
+  "limits": "No HS/DDR/voltage switch, no rail control, preserve firmware SMU permissions, no filesystem mounting or data writes; physical eMMC qualification pending.",
+  "timing_translation": "OEM SDMMC_CLKSEL_TIMING(div,fine,drive,sample): SDR<3,0,2,0> -> upstream sample0 drive2 divider3; DDR required by parser but no DDR capabilities exposed.",
+  "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation."
+}

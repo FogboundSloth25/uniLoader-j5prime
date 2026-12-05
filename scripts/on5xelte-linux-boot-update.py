@@ -96,7 +96,7 @@ def verify_readback(data, candidate, backup):
 def mount_guard(device_number, mountinfo='/proc/self/mountinfo'):
     if not re.fullmatch(r'[0-9]+:[0-9]+', device_number):
         raise ValueError('Invalid device number')
-    return (f'if awk \'$3=="{device_number}" {{found=1}} END {{exit found}}\' '
+    return (f'if awk \'$3=="{device_number}" {{exit 1}}\' '
             f'{shlex.quote(mountinfo)}; then :; else '
             'echo "BOOT is mounted or mountinfo cannot be read" >&2; exit 1; fi; ')
 

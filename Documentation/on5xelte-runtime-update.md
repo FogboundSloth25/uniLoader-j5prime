@@ -18,6 +18,9 @@ The callback fixture executes the actual callback and mode parser with regmap
 and delay mocks. It tests modes, order and early failure; ARM64 and sanitizers
 run in Actions. This is not PMU emulation. Physical normal, recovery and download
 transitions must be observed before recording them as usable control channels.
+All three have now been observed on this handset, with exact running-kernel
+notes checks and a recovery BOOT prefix readback. The recovery wait expired
+before later stable ADB observation; its transition latency remains unqualified.
 
 ## BOOT update
 
@@ -40,11 +43,23 @@ missing qualification, old-image mismatch, disconnect and corrupt readback.
 They do not qualify the eMMC hardware or make a single-partition write atomic
 against loss of power. Recovery and host rollback must remain available.
 
-The current RAM-only kernel has BLOCK and MMC disabled. The updater consequently
-refuses the live handset without writing. Next storage gate: exact-board eMMC
-clocks/pins/timings, conservative read-only bring-up, repeated buffered/direct
-comparison with preserved BOOT and partition geometry, then a BOOT-only trial.
-Storage health reporting and the actual read method must be qualified first.
+The accepted restart/touch image has BLOCK and MMC disabled, so the updater
+refuses that handset session without writing. The new, separate `storage` DT
+stage adds the exact-board eMMC controller and FSYS pinctrl from the retained
+stock DT. `storage-source-lock.json` records the source contracts. The profile
+omits the shared Exynos forced DDR/8-bit capabilities and requests one-bit
+legacy SDR at at most 20 MHz. OEM timing fields are translated by their actual
+bit definitions; no guessed rail or voltage-switch operation is added.
+
+For the first physical read qualification, firmware SMU permissions are retained;
+the generic driver's broad non-secure write permission setup is not run for this
+compatible. The first gate is card identity/capacity, BOOT geometry and repeated
+full buffered/direct reads compared with the preserved current image. No filesystem
+mounts or storage writes are introduced by the initramfs. Card health interfaces
+must be read and their availability recorded; missing health data is unknown.
+The DT/source gates and generic-board QEMU cannot qualify the Exynos storage
+hardware. An SSH-independent write worker and a distinct, verified BOOT trial
+remain prerequisites before declaring autonomous Linux updates operational.
 
 ## GPU
 
