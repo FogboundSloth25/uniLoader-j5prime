@@ -146,17 +146,17 @@
     }
   ],
   "board_authority": "Private stock SM-G570F boot DT, dwmmc0 and FSYS pins; board-derived files are not distributed. Exact fields checked against the retained OEM pinctrl source.",
-  "limits": "MMC High Speed SDR, eight data bits, max52MHz. Width8physicalbaselinePASS. No DDR/HS200/HS400, rail/voltage/DVFS/timing/pinctrl change. SamecompiledImage/FMP/timeout; automaticworncardwriterrefusalretained.",
-  "timing_translation": "OEM SDMMC_CLKSEL_TIMING(div,fine,drive,sample): SDR<3,0,2,0> -> upstream sample0 drive2 divider3; DDR required by parser but no DDR capabilities exposed.",
+  "limits": "HS200-only speed qualification after physically accepted MMC HS SDR8bit. No HS400/DDR52 capability, no GPIO or PMIC programming; firmware-powered1.8V VQEMMC contract. Automatic worn-card writer refusal retained.",
+  "timing_translation": "OEM HS200<div3,fine0,drive3,sample0> -> upstream sample0 drive3 divider3. HS200 clears OEM ULP bits30/19 and finebit6 only in7570 HS200 path; all other7570 modes delegate unchanged generic policy.",
   "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation.",
-  "hypothesis": "The physical card EXT_CSD196=0x57 includes HS52. ExactpinnedMMCcore gates HS selection on cap-mmc-highspeed and switches timing before setting clock. Existing Exynos set_ios uses unchanged OEM SDR tuple. Enable only HS capability and raise maximum to52MHz; physicalmode/frequency/hash qualificationrequired.",
+  "hypothesis": "7570-specific validated HS200 sample0/drive3/div3 and retained tuning phase plus real CMD21 callback permit HS200 reads; physical mode/clock/tuning/integrity acceptance mandatory.",
   "physical_write": "No automatic deployment from CI. BOOT-only hardware iterations require recorded operator scope; non-BOOT writes remain excluded.",
   "withdrawn_candidate": "SMU0x61 without non-secure-write did not provide usable read access on physical SM-G570F. Permission bit names alone do not establish NAND protection.",
   "timeout_policy": {
     "counter": "TMOUT[10:8] extension1 for rounded-up base counter; maximum encoding beyond base",
     "rounding": "ceil to8clocks, never below request within hardware range",
     "watchdog": "Exynos7570-only decoded card timeout plus full payload/framing wire-clock allowance; existing other Exynos paths unchanged",
-    "boundary": "One-bit physical defaultboot and three full BOOT reads, including1MiB direct IO, passed without MMC errors; eight-bit remains untested."
+    "boundary": "Accepted1bit defaultclock,8bit legacy and8bit MMC HS SDR physical BOOT reads with no MMC errors. HS200 not physically tested."
   },
   "new_fault": "Historical oldeaf large-request watchdog fault fixed and physicallyretested in5d1fe6b; no newMMCerror in defaultclockone-bit acceptance.",
   "width_qualification": {
@@ -183,6 +183,15 @@
     "card_type": "0x57includesHS52; decodedfromprivateOEMEXT_CSD; rawpayloadnotpublished",
     "other_controls": "SameImage,8bit,pins,SDRsample0drive2div3,rails,FMP,timeoutfixes",
     "falsifier": "NotMMCHStiming1, changedwidth, noactualfrequencyincrease, missingBOOT, datahashmismatch or MMCerrors/warningsrejectcandidate",
-    "boundary": "NoDDS/HS200/HS400tuningclaims; noNANDdatawrites"
+    "boundary": "NoDDS/HS200/HS400tuningclaims; noNANDdatawrites",
+    "physical_HS_SDR": "PASS source5d8a43b;43.671875MHz programmed,three complete BOOT captures,38.1MiB/s local direct read; scope BOOT window only"
+  },
+  "HS200_qualification": {
+    "baseline_source": "5d8a43bf546e42a9285dfda4110504d3c93fe90e",
+    "firmware_power": "Exact OEM regulator framework reported enabled VQEMMC1800000uV; no electrical measurement. Retain boot firmware supply, no PMIC writes or inferred cached-ios voltage proof.",
+    "coherent_change": "7570 HS200 mode timing, phase retention, eight-phase CMD21 and capability; noHS400",
+    "falsifier": "Reject missing/invalid timing, empty tuning mask, phase reset, physical fallback, hash mismatch or MMC errors",
+    "fresh_Image_required": true,
+    "physical_result": "NOT TESTED"
   }
 }

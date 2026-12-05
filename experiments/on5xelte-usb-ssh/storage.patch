@@ -8,7 +8,17 @@
  #include <linux/module.h>
  #include <linux/platform_device.h>
  #include <linux/clk.h>
-@@ -101,31 +102,74 @@
+@@ -39,6 +40,9 @@
+ 	u32				sdr_timing;
+ 	u32				ddr_timing;
+ 	u32				hs400_timing;
++	u32				hs200_timing;
++	u8				tuning_candidates;
++	bool				hs200_enabled;
+ 	u32				tuned_sample;
+ 	u32				cur_speed;
+ 	u32				dqs_delay;
+@@ -101,31 +105,74 @@
  		return SDMMC_CLKSEL_GET_DIV(mci_readl(host, CLKSEL)) + 1;
  }
  
@@ -100,7 +110,7 @@
  
  	if (priv->ctrl_type >= DW_MCI_TYPE_EXYNOS5420) {
  		priv->saved_strobe_ctrl = mci_readl(host, HS400_DLINE_CTRL);
-@@ -144,10 +188,15 @@
+@@ -144,10 +191,15 @@
  		host->dma_threshold = 512;
  	}
  
@@ -118,7 +128,7 @@
  
  	host->bus_hz /= (priv->ciu_div + 1);
  
-@@ -199,9 +248,7 @@
+@@ -199,9 +251,7 @@
  	if (ret)
  		return ret;
  
@@ -129,7 +139,108 @@
  }
  
  /**
-@@ -621,6 +668,55 @@
+@@ -371,6 +421,59 @@
+ 	dw_mci_exynos_adjust_clock(host, wanted);
+ }
+ 
++/* The SM-G570F firmware leaves VQEMMC at 1.8 V. This path does not
++ * program the PMIC; the board must retain that firmware-powered contract.
++ * OEM HS200 uses divider3, fine0, drive3 and sample0 before CMD21 tuning.
++ */
++static void dw_mci_exynos7570_set_ios(struct dw_mci *host, struct mmc_ios *ios)
++{
++	struct dw_mci_exynos_priv_data *priv = host->priv;
++	u32 clksel;
++
++	if (ios->timing != MMC_TIMING_MMC_HS200) {
++		dw_mci_exynos_set_ios(host, ios);
++		return;
++	}
++	if (!priv->hs200_enabled) {
++		dev_err(host->dev, "on5xelte HS200 timing is not configured\n");
++		return;
++	}
++
++	/* OEM exits the HS400 ULP route for HS200. Fine tuning is not used.
++	 * Preserve every other bit, including firmware-owned strobe registers.
++	 */
++	clksel = mci_readl(host, CLKSEL64);
++	clksel &= ~(SDMMC_CLKSEL_TIMING_MASK | BIT(30) | BIT(19) | BIT(6));
++	clksel |= SDMMC_CLKSEL_UP_SAMPLE(priv->hs200_timing,
++				       priv->tuned_sample);
++	mci_writel(host, CLKSEL64, clksel);
++	dw_mci_exynos_config_hs400(host, ios->timing);
++	dw_mci_exynos_adjust_clock(host, ios->clock);
++}
++
++static int dw_mci_exynos7570_parse_hs200(struct device_node *np,
++				      struct dw_mci_exynos_priv_data *priv,
++				      u32 div)
++{
++	u32 timing[2];
++	int ret;
++
++	if (!of_device_is_compatible(np, "samsung,exynos7570-dw-mshc-smu") ||
++	    !of_property_read_bool(np, "mmc-hs200-1_8v"))
++		return 0;
++	ret = of_property_read_u32_array(np, "samsung,dw-mshc-hs200-timing",
++					 timing, 2);
++	if (ret)
++		return ret;
++	if (div != 3 || timing[0] > 7 || timing[1] > 7)
++		return -EINVAL;
++
++	priv->hs200_timing = SDMMC_CLKSEL_TIMING(timing[0], timing[1], div);
++	priv->tuned_sample = timing[0];
++	priv->hs200_enabled = true;
++	return 0;
++}
++
+ static int dw_mci_exynos_parse_dt(struct dw_mci *host)
+ {
+ 	struct dw_mci_exynos_priv_data *priv;
+@@ -421,6 +524,9 @@
+ 
+ 	priv->hs400_timing = SDMMC_CLKSEL_TIMING(timing[0], timing[1],
+ 						HS400_FIXED_CIU_CLK_DIV);
++	ret = dw_mci_exynos7570_parse_hs200(np, priv, div);
++	if (ret)
++		return ret;
+ 	host->priv = priv;
+ 	return 0;
+ }
+@@ -550,6 +656,7 @@
+ 
+ 	} while (start_smpl != smpl);
+ 
++	priv->tuning_candidates = candidates;
+ 	found = dw_mci_exynos_get_best_clksmpl(candidates);
+ 	if (found >= 0) {
+ 		dw_mci_exynos_set_clksmpl(host, found);
+@@ -560,6 +667,22 @@
+ 			"There is no candidates value about clksmpl!\n");
+ 	}
+ 
++	return ret;
++}
++
++static int dw_mci_exynos7570_execute_tuning(struct dw_mci *host, u32 opcode)
++{
++	struct dw_mci_exynos_priv_data *priv = host->priv;
++	int ret;
++
++	if (!priv->hs200_enabled || opcode != MMC_SEND_TUNING_BLOCK_HS200)
++		return -EINVAL;
++	ret = dw_mci_exynos_execute_tuning(host, opcode);
++	dev_info(host->dev,
++		 "on5xelte HS200 tuning: opcode=%u mask=%02x sample=%u CLKSEL=%08x CLKDIV=%08x bus=%lu ret=%d\n",
++		 opcode, priv->tuning_candidates, priv->tuned_sample,
++		 mci_readl(host, CLKSEL64), mci_readl(host, CLKDIV),
++		 (unsigned long)host->bus_hz, ret);
+ 	return ret;
+ }
+ 
+@@ -621,6 +744,55 @@
  	return (((drto_clks & 0x7) - 1) * 0xFFFFFF) + ((drto_clks & 0xFFFFF8));
  }
  
@@ -185,27 +296,28 @@
  /* Common capabilities of Exynos4/Exynos5 SoC */
  static unsigned long exynos_dwmmc_caps[4] = {
  	MMC_CAP_1_8V_DDR | MMC_CAP_8_BIT_DATA,
-@@ -640,6 +736,19 @@
+@@ -640,6 +812,20 @@
  	.prepare_hs400_tuning	= dw_mci_exynos_prepare_hs400_tuning,
  };
  
 +/* Unlike exynos_drv_data, do not force 8-bit/1.8V DDR capabilities.
-+ * The board DT selects the first qualification's legacy, one-bit bus.
++ * The board DT selects bus width and each independently qualified mode.
 + * The 7870-SMU fallback selects the matching FIFO/register layout.
 + */
 +static const struct dw_mci_drv_data exynos7570_drv_data = {
 +	.common_caps		= MMC_CAP_CMD23,
 +	.init			= dw_mci_exynos_priv_init,
-+	.set_ios		= dw_mci_exynos_set_ios,
++	.set_ios		= dw_mci_exynos7570_set_ios,
 +	.parse_dt		= dw_mci_exynos_parse_dt,
 +	.set_data_timeout	= dw_mci_exynos7570_set_data_timeout,
 +	.get_drto_clks		= dw_mci_exynos7570_get_drto_clks,
++	.execute_tuning		= dw_mci_exynos7570_execute_tuning,
 +};
 +
  static const struct dw_mci_drv_data artpec_drv_data = {
  	.common_caps		= MMC_CAP_CMD23,
  	.init			= dw_mci_exynos_priv_init,
-@@ -651,6 +760,8 @@
+@@ -651,6 +837,8 @@
  };
  
  static const struct of_device_id dw_mci_exynos_match[] = {
@@ -216,13 +328,55 @@
  	{ .compatible = "samsung,exynos5250-dw-mshc",
 --- a/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
 +++ b/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
-@@ -26,6 +26,9 @@
-           - samsung,exynos7-dw-mshc-smu
+@@ -27,6 +27,9 @@
            - samsung,exynos7870-dw-mshc
            - samsung,exynos7870-dw-mshc-smu
-+      - items:
+       - items:
 +          - const: samsung,exynos7570-dw-mshc-smu
 +          - const: samsung,exynos7870-dw-mshc-smu
-       - items:
++      - items:
            - enum:
                - samsung,exynos5433-dw-mshc-smu
+               - samsung,exynos7885-dw-mshc-smu
+@@ -72,6 +75,19 @@
+       The value of CUI clock phase shift value in transmit mode and CIU clock
+       phase shift value in receive mode for double data rate mode operation.
+       See also samsung,dw-mshc-hs400-timing property.
++
++  samsung,dw-mshc-hs200-timing:
++    $ref: /schemas/types.yaml#/definitions/uint32-array
++    items:
++      - description: Initial receive sample phase, replaced by CMD21 tuning
++        minimum: 0
++        maximum: 7
++      - description: Transmit drive phase
++        minimum: 0
++        maximum: 7
++    description:
++      HS200 sample and drive phases on Exynos7570. Uses the CIU divider
++      property, which must be 3 for the eight-phase tuning algorithm.
+ 
+   samsung,dw-mshc-hs400-timing:
+     $ref: /schemas/types.yaml#/definitions/uint32-array
+@@ -137,6 +153,21 @@
+     then:
+       required:
+         - samsung,dw-mshc-ciu-div
++
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: samsung,exynos7570-dw-mshc-smu
++      required:
++        - mmc-hs200-1_8v
++    then:
++      properties:
++        samsung,dw-mshc-ciu-div:
++          const: 3
++      required:
++        - samsung,dw-mshc-ciu-div
++        - samsung,dw-mshc-hs200-timing
+ 
+ unevaluatedProperties: false
+ 

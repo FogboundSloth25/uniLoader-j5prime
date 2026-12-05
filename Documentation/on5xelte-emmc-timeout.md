@@ -100,3 +100,35 @@ Image and timeout fixes stay unchanged. Acceptance requires MMC HS timing, eight
 bits, an increased programmed clock, exact repeated BOOT hashes and no MMC
 errors, followed by a local direct-read measurement. No DDR/HS200/HS400 capability
 is enabled. Writes and worn-media endurance remain unqualified.
+
+
+## HS SDR acceptance and HS200 candidate
+
+Source5d8a43b passed physical MMC HS SDR8-bit qualification: requested52MHz,
+last programmed43.671875MHz, three matching full32MiB BOOT reads at4KiB
+direct/buffered and1MiB direct IO, no MMC errors. A phone-local32MiB direct
+read took0.84s (about38.1MiB/s). This is one BOOT window, not full-card cold
+NAND, endurance, write bandwidth or HS200 qualification.
+
+The next coherent change is7570 HS200 only. Exact pinned OEM source uses
+sample0/drive3/div3 and preserves tuned_sample during HS200 set_ios. The
+7570-specific path follows that policy and clears OEM ULP bits30/19 plus
+finebit6 only for HS200; non-HS200 policy delegates to the unchanged generic
+set_ios. The existing eight-phase CMD21 algorithm selects the sample and
+reports its actual candidate mask and CLKSEL. An empty mask remains-EIO.
+Missing or invalid HS200 timing rejects probe before registration.
+
+The board DT advertises only HS2001.8V,8bits,max200MHz. Existing clock tree
+predicts174.6875MHz, to be verified on hardware. No HS400 or DDR52 capability
+is advertised. Exact OEM regulator-framework evidence reported VQEMMC
+enabled at1.8V. This bring-up retains that firmware-powered rail; it does not
+program the PMIC or claim an external voltage measurement. Cached MMC ios
+alone is not evidence of the physical voltage.
+
+Actual extracted C fixtures cover missing/malformed timing, wrong divider,
+all tuning masks/start phases, empty windows, wrong opcode and phase
+retention. Native/sanitizers/ARM64-in-QEMU run in CI before a fresh Image
+build. These are explicit OF/MMIO/clock/command mocks, not a phone hardware
+model. Physical acceptance additionally requires exact running Image,
+HS2008bit mode, real CMD21 mask and sample, increased clock, matching BOOT
+captures and no new MMC errors. No automatic Linux BOOT writer is enabled.

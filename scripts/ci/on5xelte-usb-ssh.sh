@@ -62,6 +62,7 @@ cp "$build/linux/drivers/mmc/host/dw_mmc-exynos.h" "$out/kernel-input/storage-dr
 cp "$build/linux/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml" "$out/kernel-input/storage-binding.yaml"
 python3 scripts/ci/on5xelte-usb-storage-smu-test.py --source "$out/kernel-input/storage-driver.c" --header "$out/kernel-input/storage-driver.h" --binding "$out/kernel-input/storage-binding.yaml" --out "$out/storage-smu"
 python3 scripts/ci/on5xelte-usb-storage-timeout-test.py --source "$out/kernel-input/storage-driver.c" --core-source "$out/kernel-input/storage-core.c" --out "$out/storage-timeout"
+python3 scripts/ci/on5xelte-usb-storage-hs200-test.py --source "$out/kernel-input/storage-driver.c" --header "$out/kernel-input/storage-driver.h" --out "$out/storage-hs200"
 python3 scripts/ci/on5xelte-usb-touch-format-test.py --source "$build/linux/drivers/input/rmi4/rmi_f12.c" --out "$out/touch-format"
 python3 scripts/ci/on5xelte-usb-restart-test.py --source "$build/linux/drivers/power/reset/on5xelte-reboot.c" --out "$out/restart-format"
 cp "$out/kernel-input/baseline.config" "$build/linux/.config"
