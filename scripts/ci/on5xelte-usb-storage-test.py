@@ -34,10 +34,14 @@ def check(dtb,source):
  text=source.read_text();m=re.search(r'static const struct dw_mci_drv_data exynos7570_drv_data = \{(.*?)\n\};',text,re.S);assert m
  assert set(re.findall(r'\.(\w+)\s*=',m[1]))=={'common_caps','init','set_ios','parse_dt'}
  assert '.common_caps\t\t= MMC_CAP_CMD23' in m[1]
- start=text.index('static void dw_mci_exynos_config_smu(');stop=text.index('\n}',start);body=text[start:stop]
- assert body.index('"samsung,exynos7570-dw-mshc-smu"')<body.index('permissions &= ~SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT')<body.index('mci_writel(')
+ start=text.index('static int dw_mci_exynos_config_smu(');stop=text.index('\n}',start);body=text[start:stop]
+ assert body.index('arm_smccc_smc(')<body.index('if (res.a0)')<body.index('permissions |= SDMMC_MPSCTRL_SECURE_READ_BIT')<body.index('mci_writel(')
+ assert 'permissions &= ~SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT' not in body
+ assert '(control & 0xff) != permissions' in body
+ assert 'ret = dw_mci_exynos_config_smu(host);\n\tif (ret)\n\t\treturn ret;' in text
+ assert 'return dw_mci_exynos_config_smu(host);' in text
  matches=text[text.index('static const struct of_device_id dw_mci_exynos_match[]'):];assert matches.index('samsung,exynos7570-dw-mshc-smu')<matches.index('samsung,exynos7870-dw-mshc-smu')
- return {'result':'PASS','driver_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'card_bus':'legacy SDR; one bit; max20MHz; no forced DDR/8bit caps','SMU':'existing init requests non-secure reads;7570 non-secure write bit omitted; physical acceptance pending','boundary':'Actual DTB and compiled-source assertions; physical eMMC reads pending'}
+ return {'result':'PASS','driver_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'card_bus':'legacy SDR; one bit; max20MHz; no forced DDR/8bit caps','SMU':'7570 OEM FMP_SECURITY/DESC_OFF before full0xf1 bypass, firmware/readback failure propagated; physical acceptance pending','boundary':'Actual DTB and compiled-source assertions; physical eMMC reads pending'}
 def main():
  p=argparse.ArgumentParser();p.add_argument('--dtb',required=True,type=Path);p.add_argument('--source',required=True,type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args();r=check(a.dtb,a.source);a.out.write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(r))
 if __name__=='__main__':main()

@@ -1,39 +1,117 @@
 --- a/drivers/mmc/host/dw_mmc-exynos.c
 +++ b/drivers/mmc/host/dw_mmc-exynos.c
-@@ -104,20 +104,24 @@
- static void dw_mci_exynos_config_smu(struct dw_mci *host)
- {
- 	struct dw_mci_exynos_priv_data *priv = host->priv;
+@@ -5,6 +5,7 @@
+  * Copyright (C) 2012, Samsung Electronics Co., Ltd.
+  */
+ 
++#include <linux/arm-smccc.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
+ #include <linux/clk.h>
+@@ -101,31 +102,74 @@
+ 		return SDMMC_CLKSEL_GET_DIV(mci_readl(host, CLKSEL)) + 1;
+ }
+ 
+-static void dw_mci_exynos_config_smu(struct dw_mci *host)
+-{
+-	struct dw_mci_exynos_priv_data *priv = host->priv;
 -
 -	/*
 -	 * If Exynos is provided the Security management,
 -	 * set for non-ecryption mode at this time.
+-	 */
++/* OEM include/linux/smc.h: format selection only, never key operations. */
++#define EXYNOS7570_SMC_FMP              0xc2001810UL
++#define EXYNOS7570_FMP_SECURITY         8UL
++#define EXYNOS7570_EMMC0_FMP            0x13541000UL
++#define EXYNOS7570_FMP_DESC_OFF         0UL
++
++static int dw_mci_exynos_config_smu(struct dw_mci *host)
++{
++	struct dw_mci_exynos_priv_data *priv = host->priv;
++	bool on5xelte = of_device_is_compatible(host->dev->of_node,
++					       "samsung,exynos7570-dw-mshc-smu");
 +	u32 permissions = SDMMC_MPSCTRL_SECURE_WRITE_BIT |
 +			  SDMMC_MPSCTRL_NON_SECURE_READ_BIT |
 +			  SDMMC_MPSCTRL_VALID |
 +			  SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT;
 +
-+	/* SM-G570F needs the same SMU initialization as the upstream Exynos
-+	 * path. First qualify reads without granting non-secure data writes.
- 	 */
-+	if (of_device_is_compatible(host->dev->of_node,
-+				    "samsung,exynos7570-dw-mshc-smu"))
-+		permissions &= ~SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT;
++	if (on5xelte) {
++		struct arm_smccc_res res;
++
++		if (priv->ctrl_type != DW_MCI_TYPE_EXYNOS7870_SMU)
++			return -EINVAL;
++		/* Firmware may retain the OEM's 128-byte FMP descriptor mode.
++		 * Mainline IDMAC uses ordinary 32-byte descriptors. Select that
++		 * format through the same OEM firmware ABI before SMU setup.
++		 */
++		arm_smccc_smc(EXYNOS7570_SMC_FMP, EXYNOS7570_FMP_SECURITY,
++			      EXYNOS7570_EMMC0_FMP, EXYNOS7570_FMP_DESC_OFF,
++			      0, 0, 0, 0, &res);
++		if (res.a0) {
++			dev_err(host->dev, "on5xelte FMP format firmware error: %#lx\n",
++				res.a0);
++			return -EIO;
++		}
++		/* OEM bypass includes secure-read as well as both write bits.
++		 * These permissions are not a NAND read-only mechanism.
++		 */
++		permissions |= SDMMC_MPSCTRL_SECURE_READ_BIT;
++	}
 +
  	if (priv->ctrl_type == DW_MCI_TYPE_EXYNOS5420_SMU ||
- 		priv->ctrl_type == DW_MCI_TYPE_EXYNOS7_SMU ||
- 		priv->ctrl_type == DW_MCI_TYPE_EXYNOS7870_SMU) {
+-		priv->ctrl_type == DW_MCI_TYPE_EXYNOS7_SMU ||
+-		priv->ctrl_type == DW_MCI_TYPE_EXYNOS7870_SMU) {
++	    priv->ctrl_type == DW_MCI_TYPE_EXYNOS7_SMU ||
++	    priv->ctrl_type == DW_MCI_TYPE_EXYNOS7870_SMU) {
  		mci_writel(host, MPSBEGIN0, 0);
  		mci_writel(host, MPSEND0, SDMMC_ENDING_SEC_NR_MAX);
 -		mci_writel(host, MPSCTRL0, SDMMC_MPSCTRL_SECURE_WRITE_BIT |
 -			   SDMMC_MPSCTRL_NON_SECURE_READ_BIT |
 -			   SDMMC_MPSCTRL_VALID |
 -			   SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT);
+-	}
 +		mci_writel(host, MPSCTRL0, permissions);
- 	}
++		if (on5xelte) {
++			u32 control = mci_readl(host, MPSCTRL0);
++
++			dev_info(host->dev,
++				 "on5xelte FMP standard IDMAC: MPSECURITY=%08x MPSCTRL0=%08x\n",
++				 mci_readl(host, MPSECURITY), control);
++			if ((control & 0xff) != permissions) {
++				dev_err(host->dev, "on5xelte SMU permission readback mismatch\n");
++				return -EIO;
++			}
++		}
++	}
++	return 0;
  }
  
-@@ -640,6 +644,17 @@
+ static int dw_mci_exynos_priv_init(struct dw_mci *host)
+ {
+ 	struct dw_mci_exynos_priv_data *priv = host->priv;
+-
+-	dw_mci_exynos_config_smu(host);
++	int ret;
++
++	ret = dw_mci_exynos_config_smu(host);
++	if (ret)
++		return ret;
+ 
+ 	if (priv->ctrl_type >= DW_MCI_TYPE_EXYNOS5420) {
+ 		priv->saved_strobe_ctrl = mci_readl(host, HS400_DLINE_CTRL);
+@@ -199,9 +243,7 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	dw_mci_exynos_config_smu(host);
+-
+-	return ret;
++	return dw_mci_exynos_config_smu(host);
+ }
+ 
+ /**
+@@ -640,6 +682,17 @@
  	.prepare_hs400_tuning	= dw_mci_exynos_prepare_hs400_tuning,
  };
  
@@ -51,7 +129,7 @@
  static const struct dw_mci_drv_data artpec_drv_data = {
  	.common_caps		= MMC_CAP_CMD23,
  	.init			= dw_mci_exynos_priv_init,
-@@ -651,6 +666,8 @@
+@@ -651,6 +704,8 @@
  };
  
  static const struct of_device_id dw_mci_exynos_match[] = {
@@ -60,15 +138,3 @@
  	{ .compatible = "samsung,exynos4412-dw-mshc",
  			.data = &exynos_drv_data, },
  	{ .compatible = "samsung,exynos5250-dw-mshc",
---- a/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
-+++ b/Documentation/devicetree/bindings/mmc/samsung,exynos-dw-mshc.yaml
-@@ -26,6 +26,9 @@
-           - samsung,exynos7-dw-mshc-smu
-           - samsung,exynos7870-dw-mshc
-           - samsung,exynos7870-dw-mshc-smu
-+      - items:
-+          - const: samsung,exynos7570-dw-mshc-smu
-+          - const: samsung,exynos7870-dw-mshc-smu
-       - items:
-           - enum:
-               - samsung,exynos5433-dw-mshc-smu

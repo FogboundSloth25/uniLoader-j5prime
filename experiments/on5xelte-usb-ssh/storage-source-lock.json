@@ -80,12 +80,49 @@
       "blob": "8b9b3b0361296ff1373a971ed2ad3e37069ed47a",
       "sha256": "e3aa682d5b88702a06a1b99b9d9970ecd3a77fc74d5b98be9f5c1a2cf15ca381",
       "bytes": 11538
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "drivers/mmc/host/dw_mmc.c",
+      "status": 0,
+      "blob": "1c46366e33ee0ff4ec34d11d64cd51dbfed50a46",
+      "sha256": "4373449eae230af53c079bf29395edb6c62af43b83b7c574e7bfc6b9226347b9",
+      "bytes": 110561
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "include/linux/smc.h",
+      "status": 0,
+      "blob": "f20adfa9c2bccaafc59423165f47e2f7b68f213d",
+      "sha256": "05ae1c0f9c19ec695d01031aefada591a111f233ce3f8a6e998a403a371e0647",
+      "bytes": 7352
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "include/linux/mmc/dw_mmc.h",
+      "status": 0,
+      "blob": "7aeb3926f09620029ab7f522a650003c22d1f62d",
+      "sha256": "c174ab761a34d2d3e986dc0220aefa07a9cb75468dd46fbe832a61d26e331e77",
+      "bytes": 14711
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "include/linux/arm-smccc.h",
+      "status": 0,
+      "blob": "75f9d3f1723b58c1b676ede120b9379ce66e6adb",
+      "sha256": "363b22a8af421a7b0e1beb929596ea276534fa34f5648de277569ad1901ef49e",
+      "bytes": 24668
     }
   ],
   "board_authority": "Private stock SM-G570F boot DT, dwmmc0 and FSYS pins; board-derived files are not distributed. Exact fields checked against the retained OEM pinctrl source.",
-  "limits": "Legacy SDR, one bit, max20MHz; no rail/voltage/DVFS change. Existing upstream SMU setup requests non-secure reads; for7570 the non-secure write bit is omitted. Hardware MMIO acceptance/read path not yet qualified. No data writes or filesystem mounts.",
+  "limits": "Legacy SDR, one bit, max20MHz, no rail/voltage/DVFS change. OEM FMP_SECURITY selects ordinary descriptor format, then full0xf1 bypass. This is NOT hardware read-only. Userspace performs reads only, never mounts storage filesystems; updater health refusal retained.",
   "timing_translation": "OEM SDMMC_CLKSEL_TIMING(div,fine,drive,sample): SDR<3,0,2,0> -> upstream sample0 drive2 divider3; DDR required by parser but no DDR capabilities exposed.",
   "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation.",
-  "hypothesis": "Preserving firmware SMU configuration enumerated Q313BB but produced immediate sector read EIO; OEM TWRP reads the same BOOT correctly. Existing Exynos SMU initialization with non-secure writes omitted is the single kernel-variable candidate, not a proven root cause.",
-  "physical_write": "Not authorized for automatic deployment while independently observed card wear is outside the updater policy; source/CI work only."
+  "hypothesis": "OEM installed recovery binary selects FMP extended descriptors and0xf1 SMU bypass; pinned mainline has ordinary32-byte IDMAC but no FMP format handshake. Select DESC_OFF using exact OEM ABI before bypass. Prior0x61 permissions-only candidate failed MMC initialization; original EIO cause not yet proven.",
+  "physical_write": "No automatic deployment from CI. BOOT-only hardware iterations require recorded operator scope; non-BOOT writes remain excluded.",
+  "withdrawn_candidate": "SMU0x61 without non-secure-write did not provide usable read access on physical SM-G570F. Permission bit names alone do not establish NAND protection."
 }
