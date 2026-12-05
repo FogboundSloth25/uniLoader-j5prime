@@ -60,7 +60,7 @@ def build(base,cache,authorized=None,lab_dir=None):
                 else:raise ValueError('Unsupported APK payload type '+name)
         packages.append(row)
     for name,source in [('usb-ssh-init','usb-ssh-init'),('usr/sbin/validloader-usb-ssh','validloader-usb-ssh'),('usr/sbin/validloader-find-udc','validloader-find-udc'),('usr/sbin/validloader-supervise','validloader-supervise')]:add(name,(EXPERIMENT/source).read_bytes(),stat.S_IFREG|0o755)
-    add('etc/hostname',b'validloader-j5prime\n',stat.S_IFREG|0o644)
+    add('etc/validloader-hostname',b'validloader-j5prime\n',stat.S_IFREG|0o644)
     add('etc/validloader-soc',b'Samsung Exynos 7570\n',stat.S_IFREG|0o644)
     lab_dir=Path(lab_dir) if lab_dir is not None else ROOT/'artifacts/on5xelte-lab'
     binary=(lab_dir/'validloader-lab').read_bytes();provenance=json.loads((lab_dir/'provenance.json').read_text())
