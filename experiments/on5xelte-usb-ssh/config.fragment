@@ -51,3 +51,6 @@ CONFIG_INPUT_MISC=y
 CONFIG_EXYNOS_SPEEDY=y
 CONFIG_MFD_S2MPU06=y
 CONFIG_INPUT_S2MPU06_PWRKEY=y
+
+# The hardware lab uses fbdev ioctl/mmap; fbcon alone does not expose /dev/fb0.
+CONFIG_FB_DEVICE=y

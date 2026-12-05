@@ -50,7 +50,7 @@ def main():
   properties={'802-3-ethernet.mac-address':'02:76:6C:64:00:02','ipv4.method':'manual','ipv4.addresses':HOST+'/30','ipv4.never-default':'yes','ipv4.ignore-auto-dns':'yes','ipv6.method':'disabled','connection.autoconnect':'yes','connection.autoconnect-priority':'100'}
   if existing.returncode==0:
    for prop,value in properties.items():
-    actual=capture(['nmcli','-g',prop,'connection','show',profile]).strip()
+    actual=capture(['nmcli','--escape','no','-g',prop,'connection','show',profile]).strip()
     assert actual.casefold()==value.casefold(),'Existing named profile differs: '+prop
   else:
    guard();args=['nmcli','connection','add','type','ethernet','con-name',profile,'ifname','*']

@@ -75,6 +75,9 @@ def main():
                         assert time.monotonic()<deadline,r.stderr.decode(errors='replace');time.sleep(.2)
                     save(c/'authenticated.json',{'returncode':r.returncode,'stdout':r.stdout.decode(errors='replace'),'stderr':r.stderr.decode(errors='replace')});lines=r.stdout.decode().splitlines();assert len(lines)==3 and lines[0]=='SSH_AUTHENTICATED' and lines[2]=='0-3' and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',lines[1]),(r.stdout,r.stderr);boot_id=lines[1]
                     observations={'authenticated':r.stdout.decode(),'server_public_key_sha256':sha(('ssh-ed25519 '+match[1]+'\n').encode())}
+                    fbdev=ssh([],key,known,p,'test -c /dev/fb0 && test -d /sys/class/graphics/fb0 && /usr/sbin/validloader-lab --probe-framebuffer')
+                    assert fbdev.returncode==0 and b'FBDEV_READY ' in fbdev.stdout,(fbdev.stdout,fbdev.stderr)
+                    observations['framebuffer_userspace_interface']=fbdev.stdout.decode().strip()
                     bad=ssh([],wrong,known,p,'true');assert bad.returncode!=0 and b'Permission denied' in bad.stderr;observations['wrong_client_key_rejected']=True
                     no=ssh(['-v','-o','PubkeyAuthentication=no','-o','PreferredAuthentications=password,keyboard-interactive'],key,known,p,'true');assert no.returncode!=0;methods=re.findall(rb'Authentications that can continue: ([^\r\n]+)',no.stderr);assert methods and all(m.strip()==b'publickey' for m in methods),no.stderr[-2000:];observations['password_and_keyboard_interactive_not_offered']=True
                     badknown=secret/'wrong_known_hosts';pub=wrong.with_suffix('.pub').read_text().split();badknown.write_text(f'[127.0.0.1]:{p} {pub[0]} {pub[1]}\n');badhost=ssh([],key,badknown,p,'true');assert badhost.returncode!=0 and b'Host key verification failed' in badhost.stderr;observations['wrong_host_key_rejected']=True

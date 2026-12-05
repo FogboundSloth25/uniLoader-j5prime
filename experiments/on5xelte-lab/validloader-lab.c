@@ -347,6 +347,11 @@ static int self_test(const char *directory)
 }
 int main(int argc,char **argv)
 {
+    if(argc==2 && !strcmp(argv[1],"--probe-framebuffer")) {
+        int fd=open("/dev/fb0",O_RDONLY|O_CLOEXEC);struct fb_var_screeninfo v;struct fb_fix_screeninfo f;
+        if(fd<0 || ioctl(fd,FBIOGET_VSCREENINFO,&v)<0 || ioctl(fd,FBIOGET_FSCREENINFO,&f)<0){perror("LAB fbdev probe");return 1;}
+        printf("FBDEV_READY x=%u y=%u bpp=%u stride=%u bytes=%u visual=%u rgba=%u/%u,%u/%u,%u/%u,%u/%u\n",v.xres,v.yres,v.bits_per_pixel,f.line_length,f.smem_len,f.visual,v.red.offset,v.red.length,v.green.offset,v.green.length,v.blue.offset,v.blue.length,v.transp.offset,v.transp.length);close(fd);return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--restore-console")) { int tty=open("/dev/tty0",O_RDWR|O_CLOEXEC);if(tty<0)return 1;int rc=ioctl(tty,KDSETMODE,KD_TEXT);close(tty);return rc<0?1:0; }
     if(argc>=2 && !strcmp(argv[1],"--self-test"))return self_test(argc==3?argv[2]:NULL);
     if(argc==3 && !strcmp(argv[1],"--page")) {

@@ -88,3 +88,14 @@ second-interface controls remain. QEMU substitutes virtio for physical USB and
 cannot qualify Samsung IRQs, PHY, physical touchscreen or panel scanout. Before a
 notified BOOT-only test, preserve matching recovery/current BOOT and rollback
 checksums. Do not alter USERDATA, RECOVERY, PIT, bootloader or EFS.
+
+## fbdev interface correction
+
+The first physical runtime boot retained working USB SSH but the UI reported
+`lab fb: No such file or directory`. The exact resolved kernel config had
+`# CONFIG_FB_DEVICE is not set`: framebuffer-console registration does not
+provide the userspace fbdev character device. Enable CONFIG_FB_DEVICE explicitly
+and rebuild the Image through Actions. The actual-loader SSH fixture now also
+requires the real /dev/fb0, graphics sysfs node and successful fbdev ioctl probe.
+No /dev/mem fallback or invented character-device node is used. Physical UI
+acceptance remains separate from the successful first USB boot.

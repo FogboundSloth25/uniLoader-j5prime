@@ -74,7 +74,7 @@ for line in (out/'requested.fragment').read_text().splitlines():
  if line.startswith('# CONFIG_'):
   assert not any(x.startswith('CONFIG_'+m[1]+'=') and x!='CONFIG_'+m[1]+'=n' for x in actual),'Disabled Kconfig request failed '+line
  else:assert line in actual,'Kconfig request failed '+line
-for line in ['CONFIG_ON5XELTE_EARLYCON=y','CONFIG_ARCH_USE_MEMREMAP_PROT=y','CONFIG_FB_SIMPLE=y','CONFIG_FRAMEBUFFER_CONSOLE=y','CONFIG_LOGO_LINUX_CLUT224=y','CONFIG_SMP=y','CONFIG_NR_CPUS=4']:
+for line in ['CONFIG_ON5XELTE_EARLYCON=y','CONFIG_ARCH_USE_MEMREMAP_PROT=y','CONFIG_FB_SIMPLE=y','CONFIG_FB_DEVICE=y','CONFIG_FRAMEBUFFER_CONSOLE=y','CONFIG_LOGO_LINUX_CLUT224=y','CONFIG_SMP=y','CONFIG_NR_CPUS=4']:
  assert line in actual,line
 assert '# CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER is not set' in actual
 old=set((out/'baseline.config').read_text().splitlines());(out/'config-diff.json').write_text(json.dumps({'added':sorted(actual-old),'removed':sorted(old-actual)},indent=2)+'\n')
@@ -86,7 +86,7 @@ if grep -E 'Warning \(|from schema \$id:|Error:|error:' "$out/kernel-input/bindi
   exit 1
 fi
 cp "$build/linux/Documentation/devicetree/bindings/processed-schema.json" "$out/kernel-input/processed-schema.json"
-make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- drivers/video/console/on5xelte_earlycon.o drivers/video/fbdev/simplefb.o drivers/clk/samsung/clk-exynos7570.o drivers/usb/dwc3/dwc3-exynos.o drivers/phy/samsung/phy-exynos5-usbdrd.o drivers/pinctrl/samsung/pinctrl-exynos-arm64.o drivers/pinctrl/samsung/pinctrl-samsung.o drivers/soc/samsung/exynos-speedy.o drivers/mfd/s2mpu06.o drivers/input/misc/s2mpu06-pwrkey.o drivers/input/keyboard/gpio_keys.o | tee "$out/kernel-input/touched-build.txt"
+make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- drivers/video/console/on5xelte_earlycon.o drivers/video/fbdev/simplefb.o drivers/video/fbdev/core/fbmem.o drivers/clk/samsung/clk-exynos7570.o drivers/usb/dwc3/dwc3-exynos.o drivers/phy/samsung/phy-exynos5-usbdrd.o drivers/pinctrl/samsung/pinctrl-exynos-arm64.o drivers/pinctrl/samsung/pinctrl-samsung.o drivers/soc/samsung/exynos-speedy.o drivers/mfd/s2mpu06.o drivers/input/misc/s2mpu06-pwrkey.o drivers/input/keyboard/gpio_keys.o | tee "$out/kernel-input/touched-build.txt"
 make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image > "$out/kernel-input/image-build.txt" 2>&1
 cp "$build/linux/arch/arm64/boot/Image" "$out/kernel-input/Image"
 cp "$build/linux/System.map" "$out/kernel-input/System.map"
