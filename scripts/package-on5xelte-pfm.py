@@ -64,6 +64,6 @@ def main():
  for part in parts:result+=part+bytes(-len(part)%2048)
  result+=b'SEANDROIDENFORCE';assert len(result)<33554432-4096
  (out/'boot.img').write_bytes(result)
- report={'source_commit':cfg['build'],'BOOT_bytes':len(result),'BOOT_sha256':sha(result),'base_BOOT_sha256':proof['BOOT_sha256'],'Image_unchanged':True,'private_device_identity_key_provisioned':True,'private_client_or_signing_keys_embedded':False,'phone_actions':[],'hardware_acceptance':'pending','identity':identity}
+ report={'source_commit':cfg['build'],'BOOT_bytes':len(result),'BOOT_sha256':sha(result),'base_BOOT_sha256':proof['BOOT_sha256'],'Image_unchanged':True,'private_device_identity_key_provisioned':True,'private_client_or_signing_keys_embedded':False,'phone_actions':[],'hardware_acceptance':'pending','runtime_lock_sha256':sha((ROOT/'experiments/on5xelte-pfm/runtime-lock.json').read_bytes()),'service_binary_sha256':sha(a.service_binary.read_bytes()),'source_files':{str(f.relative_to(ROOT)):sha(f.read_bytes()) for f in [*(ROOT/'tools/validloader-host').glob('*.py'),ROOT/'experiments/on5xelte-pfm/validloader-pfm-mode',ROOT/'experiments/on5xelte-service/validloader-service.c']},'identity':identity}
  (out/'verification.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps({k:v for k,v in report.items()if k!='identity'},indent=2))
 if __name__=='__main__':main()

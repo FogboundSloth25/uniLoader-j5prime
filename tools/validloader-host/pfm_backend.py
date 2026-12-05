@@ -18,7 +18,11 @@ class Backend:
             for p in Path('/sys/class/block').glob('mmcblk0*'):
                 if not re.fullmatch(r'mmcblk0(?:p[0-9]+|boot[01])?',p.name):continue
                 u=dict(x.split('=',1) for x in (p/'uevent').read_text().splitlines() if '=' in x)
-                name=u.get('PARTNAME',labels.get(p.name,p.name));dev=Path('/dev')/p.name
+                label=labels.get(p.name)
+                if isinstance(label,dict):
+                    if int((p/'start').read_text())!=label['start'] or int((p/'size').read_text())!=label['sectors']:raise ProtocolError('PIT geometry changed; refusing stale partition labels')
+                    label=label['name']
+                name=u.get('PARTNAME',label or p.name);dev=Path('/dev')/p.name
                 st=dev.stat()
                 if not stat.S_ISBLK(st.st_mode) or os.major(st.st_rdev)!=179:raise ProtocolError('Invalid MMC node')
                 self.inventory[p.name]={'path':str(dev),'bytes':int((p/'size').read_text())*512,'name':name,'node':p.name}
