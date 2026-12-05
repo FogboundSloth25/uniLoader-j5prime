@@ -1,0 +1,144 @@
+--- a/drivers/power/reset/Kconfig
++++ b/drivers/power/reset/Kconfig
+@@ -376,4 +376,12 @@
+ 	  Say Y here if you are running Linux on a QEMU virtual machine that
+ 	  provides this controller, such as the m68k virt machine.
+ 
++config POWER_RESET_ON5XELTE
++	bool "Samsung on5xelte restart handoff"
++	depends on ARCH_EXYNOS && OF
++	select MFD_SYSCON
++	help
++	  Normal, recovery and download restart handoff for the SM-G570F.
++	  No power-off or charger policy is implemented.
++
+ endif
+--- a/drivers/power/reset/Makefile
++++ b/drivers/power/reset/Makefile
+@@ -43,3 +43,4 @@
+ obj-$(CONFIG_NVMEM_REBOOT_MODE) += nvmem-reboot-mode.o
+ obj-$(CONFIG_POWER_MLXBF) += pwr-mlxbf.o
+ obj-$(CONFIG_POWER_RESET_QEMU_VIRT_CTRL) += qemu-virt-ctrl.o
++obj-$(CONFIG_POWER_RESET_ON5XELTE) += on5xelte-reboot.o
+--- /dev/null
++++ b/drivers/power/reset/on5xelte-reboot.c
+@@ -0,0 +1,83 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* on5xelte OEM INFORM2/INFORM3 handoff followed by Exynos7570 SWRESET. */
++#include <linux/delay.h>
++#include <linux/err.h>
++#include <linux/mfd/syscon.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/reboot.h>
++#include <linux/regmap.h>
++#include <linux/string.h>
++
++struct on5xelte_reboot {
++	struct regmap *pmu;
++};
++
++static u32 on5xelte_reboot_reason(const char *cmd)
++{
++	if (cmd && !strcmp(cmd, "recovery"))
++		return 0x12345674;
++	if (cmd && !strcmp(cmd, "download"))
++		return 0x12345671;
++	return 0x12345670;
++}
++
++static int on5xelte_restart(struct sys_off_data *data)
++{
++	struct on5xelte_reboot *ctx = data->cb_data;
++	int ret;
++
++	/* OEM SEC_POWER_RESET: prevent low-power charging boot. */
++	ret = regmap_write(ctx->pmu, 0x0808, 0x12345678);
++	if (ret)
++		goto failed;
++	ret = regmap_write(ctx->pmu, 0x080c,
++			   on5xelte_reboot_reason(data->cmd));
++	if (ret)
++		goto failed;
++	ret = regmap_write(ctx->pmu, 0x0400, 1);
++	if (ret)
++		goto failed;
++	mdelay(1000);
++
++failed:
++	pr_emerg("on5xelte reboot did not complete (regmap status %d)\n", ret);
++	return NOTIFY_DONE;
++}
++
++static int on5xelte_reboot_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct on5xelte_reboot *ctx;
++	int ret;
++
++	if (!of_machine_is_compatible("samsung,on5xelte"))
++		return -ENODEV;
++	ctx = devm_kzalloc_obj(dev, *ctx);
++	if (!ctx)
++		return -ENOMEM;
++	ctx->pmu = syscon_regmap_lookup_by_phandle(dev->of_node, "samsung,pmu");
++	if (IS_ERR(ctx->pmu))
++		return dev_err_probe(dev, PTR_ERR(ctx->pmu), "PMU regmap unavailable\n");
++	/* Own mode handoff before any generic firmware restart fallback. */
++	ret = devm_register_sys_off_handler(dev, SYS_OFF_MODE_RESTART,
++			SYS_OFF_PRIO_FIRMWARE + 1, on5xelte_restart, ctx);
++	if (ret)
++		return ret;
++	dev_info(dev, "normal/recovery/download restart handler ready\n");
++	return 0;
++}
++
++static const struct of_device_id on5xelte_reboot_match[] = {
++	{ .compatible = "samsung,on5xelte-reboot" },
++	{ }
++};
++
++static struct platform_driver on5xelte_reboot_driver = {
++	.probe = on5xelte_reboot_probe,
++	.driver = {
++		.name = "on5xelte-reboot",
++		.of_match_table = on5xelte_reboot_match,
++	},
++};
++builtin_platform_driver(on5xelte_reboot_driver);
+--- a/Documentation/devicetree/bindings/power/reset/syscon-reboot.yaml
++++ b/Documentation/devicetree/bindings/power/reset/syscon-reboot.yaml
+@@ -24,6 +24,11 @@
+     enum:
+       - syscon-reboot
+       - google,gs101-reboot
++      - samsung,on5xelte-reboot
++
++  samsung,pmu:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description: Exynos7570 PMU for the board-specific on5xelte restart handoff.
+ 
+   mask:
+     $ref: /schemas/types.yaml#/definitions/uint32
+@@ -61,8 +66,20 @@
+   - if:
+       properties:
+         compatible:
++          const: samsung,on5xelte-reboot
++    then:
++      required:
++        - samsung,pmu
++    else:
++      properties:
++        samsung,pmu: false
++  - if:
++      properties:
++        compatible:
+           contains:
+-            const: google,gs101-reboot
++            enum:
++              - google,gs101-reboot
++              - samsung,on5xelte-reboot
+     then:
+       properties:
+         mask: false

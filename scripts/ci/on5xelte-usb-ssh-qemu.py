@@ -40,6 +40,8 @@ def main():
             data=R.urllib.request.urlopen(row['url'],timeout=60).read();assert len(data)==row['bytes'] and sha(data)==row['sha256'];f.write_bytes(data)
     run(['python3','scripts/ci/on5xelte-lab-build.py','--out',str(out/'lab')])
     run(['python3','scripts/ci/on5xelte-supervise-test.py','--out',str(out/'service-supervision.json')])
+    with (out/'boot-update-test.txt').open('w') as log:
+        run(['python3','scripts/ci/on5xelte-boot-update-test.py'],stdout=log,stderr=subprocess.STDOUT)
     original=(base/'kernel-input/initramfs.cpio.gz').read_bytes()
     neutral,proof=R.build(original,cache,lab_dir=out/'lab');(out/'kernel-input/usb-ssh-noauth.cpio.gz').write_bytes(neutral);save(out/'kernel-input/usb-ssh-rootfs.json',proof)
     image=(out/'kernel-input/Image').read_bytes();results={}
@@ -78,6 +80,9 @@ def main():
                     identity=ssh([],key,known,p,'hostname; cat /etc/hostname; cat /etc/validloader-soc')
                     assert identity.returncode==0 and identity.stdout.splitlines()==[b'validloader-j5prime',b'validloader-j5prime',b'Samsung Exynos 7570'],(identity.stdout,identity.stderr)
                     observations['system_identity']=identity.stdout.decode().splitlines()
+                    reset_guard=ssh([],key,known,p,'/usr/sbin/validloader-reboot recovery')
+                    assert reset_guard.returncode==1 and b'handler is not bound' in reset_guard.stderr,(reset_guard.stdout,reset_guard.stderr)
+                    observations['reboot_without_real_board_handler_refused']=True
                     fbdev=ssh([],key,known,p,'test -c /dev/fb0 && test -d /sys/class/graphics/fb0 && /usr/sbin/validloader-lab --probe-framebuffer')
                     assert fbdev.returncode==0 and b'FBDEV_READY ' in fbdev.stdout,(fbdev.stdout,fbdev.stderr)
                     observations['framebuffer_userspace_interface']=fbdev.stdout.decode().strip()
@@ -135,6 +140,7 @@ def main():
         ident=S.loader(phone,image,(phone/'on5xelte-smoke.dtb').read_bytes(),neutral,base,phone=True)
         (phone/'kernel-input').mkdir();(phone/'kernel-input/initramfs.cpio.gz').write_bytes(neutral)
         parent=json.loads((out/'phone-smp4/manifest.json').read_text());manifest=dict(parent,**ident);manifest['loader_commit']=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip();manifest.update(purpose='linux-usb-ssh-ecm-v1',network_or_SSH=True,authorization_present=False,physical_stage=stage,qemu_usb_ssh='PASS: actual-loader authenticated SSH plus required negative controls; virtio substitutes physical USB',USB_physical='not tested',source_patch_sha256=sha((R.EXPERIMENT/'usb-cmu.patch').read_bytes()),rootfs_overlay=proof,boundary='No Exynos7570 USB/I2C/TOUCH IRQ/controller or physical input emulation. Key-neutral template refuses SSH until privately authorized.')
+        manifest['restart_patch_sha256']=sha((R.EXPERIMENT/'restart.patch').read_bytes())
         manifest['kernel_input']=dict(manifest['kernel_input'],network_or_SSH=True,usb_patch_sha256=sha((R.EXPERIMENT/'usb-cmu.patch').read_bytes()),buttons_patch_sha256=sha((R.EXPERIMENT/'buttons.patch').read_bytes()),resolved_config_sha256=sha((out/'kernel-input/resolved.config').read_bytes()))
         (phone/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
         phones.append(phone)

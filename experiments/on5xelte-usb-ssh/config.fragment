@@ -55,6 +55,9 @@ CONFIG_INPUT_S2MPU06_PWRKEY=y
 # The hardware lab uses fbdev ioctl/mmap; fbcon alone does not expose /dev/fb0.
 CONFIG_FB_DEVICE=y
 
+# OEM-mode handoff and SWRESET; no power-off or charging policy.
+CONFIG_POWER_RESET_ON5XELTE=y
+
 # Exact-board touch input; F01 is part of the RMI4 core, not a Kconfig option.
 CONFIG_I2C=y
 CONFIG_I2C_S3C2410=y

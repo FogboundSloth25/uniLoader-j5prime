@@ -40,6 +40,10 @@
         compatible = "samsung,exynos7570-pmu", "syscon";
         reg = <0 0x11c80000 0x10000>;
     };
+    reboot-controller {
+        compatible = "samsung,on5xelte-reboot";
+        samsung,pmu = <&pmu_system>;
+    };
     usbdrd_phy: phy@135c0000 {
         compatible = "samsung,exynos7570-usbdrd-phy", "samsung,exynos7870-usbdrd-phy";
         reg = <0 0x135c0000 0x100>;

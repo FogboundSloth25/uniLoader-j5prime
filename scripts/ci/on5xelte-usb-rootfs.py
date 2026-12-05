@@ -69,6 +69,11 @@ def build(base,cache,authorized=None,lab_dir=None):
     assert sha((ROOT/'experiments/on5xelte-lab/validloader-lab.c').read_bytes())==provenance['source_sha256']
     assert sha((ROOT/'include/lib/video/font.h').read_bytes())==provenance['font_sha256']
     add('usr/sbin/validloader-lab',binary,stat.S_IFREG|0o755)
+    reboot=(lab_dir/'validloader-reboot').read_bytes()
+    assert sha(reboot)==provenance['reboot_binary_sha256']
+    assert sha((EXPERIMENT/'validloader-reboot.c').read_bytes())==provenance['reboot_source_sha256']
+    assert reboot[:4]==b'\x7fELF' and struct.unpack_from('<H',reboot,18)[0]==183
+    add('usr/sbin/validloader-reboot',reboot,stat.S_IFREG|0o755)
     if authorized is not None:
         add('root/.ssh',b'',stat.S_IFDIR|0o700)
         add('root/.ssh/authorized_keys',public_key(authorized),stat.S_IFREG|0o600)

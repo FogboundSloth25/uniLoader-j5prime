@@ -1,0 +1,104 @@
+{
+  "target": "SM-G570F/on5xelte",
+  "sources": [
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/power/reset/syscon-reboot.c",
+      "status": 0,
+      "blob": "3b0a20a2729f88b14b14181edcc672b9a29e2e39",
+      "sha256": "61b98bf9794208a28e1c69fe3a00f9cf72d80ec3a21d4c5e596a252323c05920",
+      "bytes": 3971
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/power/reset/syscon-reboot-mode.c",
+      "status": 0,
+      "blob": "946b6774d5e58c32e82ed1d7ca3e0089e6874417",
+      "sha256": "5b417ea7a0ffaf6aa2f2bff186b697f04682c3f620fce9f9bc8eb38a46ce98be",
+      "bytes": 2220
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "drivers/soc/samsung/exynos-reboot.c",
+      "status": 0,
+      "blob": "2a8f5fa9240f8b25119e2d2260e378273a381274",
+      "sha256": "76243185484ac985b89f85b100ef3594a26ac29abc5967c28ddab8330b192791",
+      "bytes": 7310
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "drivers/staging/samsung/sec_reboot.c",
+      "blob": "58ea96946c86a71c3c44cb9753be555411be5cc3",
+      "sha256": "5136898e92c7e98e511ed165be7f1ee9a0d66efcd112a14fe65d41271d6c7eb0",
+      "bytes": 8025,
+      "status": 0
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/power/reset/Kconfig",
+      "blob": "bce996bbef28f551a66b652d1fe0a559b920b2bb",
+      "sha256": "377ba5680360c3e535d5e9fb8c705e9746d522b13f47e7dfa619002c4bc9179e",
+      "bytes": 11325,
+      "status": 0
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/power/reset/Makefile",
+      "blob": "e31cab4ba78efec556191a0ad6f6140dabcc2e7e",
+      "sha256": "7b49dbf1ff3505861e21675fffe1d9bcdfc849f5bd020837192d6dba926ab48a",
+      "bytes": 2484,
+      "status": 0
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "include/linux/reboot.h",
+      "blob": "aa08c3bbbf59a9dec65d775d280902b1455427c2",
+      "sha256": "48cf7704d93c9799a869759587736aa84dfaa671a8a7075ce750deb809598a85",
+      "bytes": 5927,
+      "status": 0
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "Documentation/devicetree/bindings/power/reset/syscon-reboot.yaml",
+      "blob": "b1c0bcb1e25dc2806267d430de52e000c377ead0",
+      "sha256": "631ec2385631ed26828bec8b73154e28edea65dca07f324bebcfa6d94254d29f",
+      "bytes": 2467,
+      "status": 0
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "include/linux/sec_ext.h",
+      "blob": "70f4329e38453d307a58ba6f6030da26598bfe65",
+      "sha256": "55f0f5c4241e67d6119c5e4093591c2efd228901ce7a58090085ec0a25b46219",
+      "bytes": 2418,
+      "status": 0
+    },
+    {
+      "repo": "awab228/OmerKernel",
+      "revision": "7f38891b4b11370a58c58df8ab9e2f2e08f834d8",
+      "path": "drivers/soc/samsung/pwrcal/S5E7570/S5E7570-pmusfr.h",
+      "blob": "b84a8b15afbdfaf4ca0fd01c19c9e479b262dd5a",
+      "sha256": "aca1821c9c341c3d52b8b4a48140fd8bb64d4fa0a1ccd94a4ffa576457a4305c",
+      "bytes": 125945,
+      "status": 0
+    }
+  ],
+  "sequence": "INFORM2=SEC_POWER_RESET; INFORM3=normal/recovery/download; SWRESET=1",
+  "boundary": "OEM-derived source and mock tests; physical restart acceptance pending",
+  "excluded": [
+    "power-off",
+    "charging",
+    "storage writes",
+    "raw /dev/mem"
+  ],
+  "OEM_source_limitation": "Same-variant GPL-derived mirror; exact recovery binary-to-source correspondence not proven. Board stock PMU base agrees; physical normal/recovery/download tests remain required."
+}
