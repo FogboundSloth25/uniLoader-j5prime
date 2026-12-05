@@ -79,7 +79,8 @@ static void policy_cases(void){
  for(unsigned sample=0;sample<8;sample++)for(unsigned before=0;before<8;before++){
   p.tuned_sample=sample;u32 original=0xc8a85b40|before;regs[CLKSEL64]=original;clock_calls=0;
   dw_mci_exynos7570_set_ios(&h,&ios);
-  assert(regs[CLKSEL64]==((original&~(SDMMC_CLKSEL_TIMING_MASK|BIT(30)|BIT(19)|BIT(6)))|0x03030000|sample));
+  assert(regs[CLKSEL64]==((original&~(SDMMC_CLKSEL_TIMING_MASK|BIT(30)|BIT(19)|BIT(23)|BIT(22)|BIT(6)))|0x03030000|sample));
+  assert((regs[CLKSEL64] & (3U<<22))==0);
   assert(wanted==200000000&&clock_calls==1&&configured==9&&p.tuned_sample==sample);tests++;
   /* A subsequent call must retain the selected sample and every other bit. */
   u32 saved=regs[CLKSEL64];dw_mci_exynos7570_set_ios(&h,&ios);assert(regs[CLKSEL64]==saved);tests++;

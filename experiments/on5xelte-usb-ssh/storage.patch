@@ -139,7 +139,7 @@
  }
  
  /**
-@@ -371,6 +421,59 @@
+@@ -371,6 +421,60 @@
  	dw_mci_exynos_adjust_clock(host, wanted);
  }
  
@@ -165,7 +165,8 @@
 +	 * Preserve every other bit, including firmware-owned strobe registers.
 +	 */
 +	clksel = mci_readl(host, CLKSEL64);
-+	clksel &= ~(SDMMC_CLKSEL_TIMING_MASK | BIT(30) | BIT(19) | BIT(6));
++	clksel &= ~(SDMMC_CLKSEL_TIMING_MASK | BIT(30) | BIT(19) |
++		    BIT(23) | BIT(22) | BIT(6));
 +	clksel |= SDMMC_CLKSEL_UP_SAMPLE(priv->hs200_timing,
 +				       priv->tuned_sample);
 +	mci_writel(host, CLKSEL64, clksel);
@@ -199,7 +200,7 @@
  static int dw_mci_exynos_parse_dt(struct dw_mci *host)
  {
  	struct dw_mci_exynos_priv_data *priv;
-@@ -421,6 +524,9 @@
+@@ -421,6 +525,9 @@
  
  	priv->hs400_timing = SDMMC_CLKSEL_TIMING(timing[0], timing[1],
  						HS400_FIXED_CIU_CLK_DIV);
@@ -209,7 +210,7 @@
  	host->priv = priv;
  	return 0;
  }
-@@ -550,6 +656,7 @@
+@@ -550,6 +657,7 @@
  
  	} while (start_smpl != smpl);
  
@@ -217,7 +218,7 @@
  	found = dw_mci_exynos_get_best_clksmpl(candidates);
  	if (found >= 0) {
  		dw_mci_exynos_set_clksmpl(host, found);
-@@ -560,6 +667,22 @@
+@@ -560,6 +668,22 @@
  			"There is no candidates value about clksmpl!\n");
  	}
  
@@ -240,7 +241,7 @@
  	return ret;
  }
  
-@@ -621,6 +744,55 @@
+@@ -621,6 +745,55 @@
  	return (((drto_clks & 0x7) - 1) * 0xFFFFFF) + ((drto_clks & 0xFFFFF8));
  }
  
@@ -296,7 +297,7 @@
  /* Common capabilities of Exynos4/Exynos5 SoC */
  static unsigned long exynos_dwmmc_caps[4] = {
  	MMC_CAP_1_8V_DDR | MMC_CAP_8_BIT_DATA,
-@@ -640,6 +812,20 @@
+@@ -640,6 +813,20 @@
  	.prepare_hs400_tuning	= dw_mci_exynos_prepare_hs400_tuning,
  };
  
@@ -317,7 +318,7 @@
  static const struct dw_mci_drv_data artpec_drv_data = {
  	.common_caps		= MMC_CAP_CMD23,
  	.init			= dw_mci_exynos_priv_init,
-@@ -651,6 +837,8 @@
+@@ -651,6 +838,8 @@
  };
  
  static const struct of_device_id dw_mci_exynos_match[] = {

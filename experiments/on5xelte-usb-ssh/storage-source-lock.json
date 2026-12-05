@@ -147,7 +147,7 @@
   ],
   "board_authority": "Private stock SM-G570F boot DT, dwmmc0 and FSYS pins; board-derived files are not distributed. Exact fields checked against the retained OEM pinctrl source.",
   "limits": "HS200-only speed qualification after physically accepted MMC HS SDR8bit. No HS400/DDR52 capability, no GPIO or PMIC programming; firmware-powered1.8V VQEMMC contract. Automatic worn-card writer refusal retained.",
-  "timing_translation": "OEM HS200<div3,fine0,drive3,sample0> -> upstream sample0 drive3 divider3. HS200 clears OEM ULP bits30/19 and finebit6 only in7570 HS200 path; all other7570 modes delegate unchanged generic policy.",
+  "timing_translation": "OEM HS200<div3,fine0,drive3,sample0> -> upstream sample0 drive3 divider3. HS200 clears OEM ULP bits30/19 and fine-drive bits23:22 and fine-sample bit6 only in7570 HS200 path; all other7570 modes delegate unchanged generic policy.",
   "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation.",
   "hypothesis": "7570-specific validated HS200 sample0/drive3/div3 and retained tuning phase plus real CMD21 callback permit HS200 reads; physical mode/clock/tuning/integrity acceptance mandatory.",
   "physical_write": "No automatic deployment from CI. BOOT-only hardware iterations require recorded operator scope; non-BOOT writes remain excluded.",
@@ -192,6 +192,7 @@
     "coherent_change": "7570 HS200 mode timing, phase retention, eight-phase CMD21 and capability; noHS400",
     "falsifier": "Reject missing/invalid timing, empty tuning mask, phase reset, physical fallback, hash mismatch or MMC errors",
     "fresh_Image_required": true,
-    "physical_result": "NOT TESTED"
+    "physical_result": "NOT TESTED",
+    "pre_hardware_correction": "Predecessor c969 withheld before any flash: exact OEM TIMING_MASK includes fine-drive bits23:22, which must be zero for fine0. Independent stricter native test rejects predecessor and passes correction."
   }
 }

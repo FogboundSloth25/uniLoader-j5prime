@@ -113,7 +113,7 @@ NAND, endurance, write bandwidth or HS200 qualification.
 The next coherent change is7570 HS200 only. Exact pinned OEM source uses
 sample0/drive3/div3 and preserves tuned_sample during HS200 set_ios. The
 7570-specific path follows that policy and clears OEM ULP bits30/19 plus
-finebit6 only for HS200; non-HS200 policy delegates to the unchanged generic
+fine-drive bits23:22 and fine-sample bit6 only for HS200; non-HS200 policy delegates to the unchanged generic
 set_ios. The existing eight-phase CMD21 algorithm selects the sample and
 reports its actual candidate mask and CLKSEL. An empty mask remains-EIO.
 Missing or invalid HS200 timing rejects probe before registration.
@@ -132,3 +132,8 @@ build. These are explicit OF/MMIO/clock/command mocks, not a phone hardware
 model. Physical acceptance additionally requires exact running Image,
 HS2008bit mode, real CMD21 mask and sample, increased clock, matching BOOT
 captures and no new MMC errors. No automatic Linux BOOT writer is enabled.
+
+Predecessor c969 was withheld before any phone write: its timing mask omitted
+the OEM fine-drive field bits23:22. The corrected fixture explicitly starts
+with nonzero fine-drive bits and requires zero after HS200 setup; it rejects
+the predecessor actual C and passes the corrected code.
