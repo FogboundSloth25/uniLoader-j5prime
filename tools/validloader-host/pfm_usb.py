@@ -49,7 +49,7 @@ class FunctionFS:
         if os.write(self.ep0,data)!=len(data):raise ProtocolError('Short FunctionFS strings')
         self.rx=os.open(self.root/'ep1',os.O_RDONLY|os.O_NONBLOCK)
         self.tx=os.open(self.root/'ep2',os.O_WRONLY|os.O_NONBLOCK)
-        self.enabled=False;self.started=False;self.epoch=0;self.condition=threading.Condition();self.closed=False
+        self.enabled=False;self.started=False;self.active=None;self.epoch=0;self.condition=threading.Condition();self.closed=False
         threading.Thread(target=self.events,daemon=True).start()
     def events(self):
         try:
@@ -65,8 +65,22 @@ class FunctionFS:
                         elif kind==4:
                             request_type,request,value,index,length=struct.unpack_from('<BBHHH',records,at)
                             if request_type==0x41 and request==0x56 and value==1 and length==0 and self.enabled:
+                                # Invalidate the prior stream, wait for its cleanup,
+                                # and drain stale FIFOs BEFORE acknowledging START.
+                                # Otherwise the host ClientHello races the drain.
+                                self.epoch+=1;self.started=False;self.condition.notify_all()
+                                deadline=time.monotonic()+1.5
+                                while self.active is not None and not self.active.closed and time.monotonic()<deadline:self.condition.wait(.05)
+                                if self.active is not None and not self.active.closed:
+                                    try:os.write(self.ep0,b'') # stall OUT request
+                                    except OSError:pass
+                                    continue
+                                for fd in (self.rx,self.tx):
+                                    try:fcntl.ioctl(fd,0x6702)
+                                    except OSError as error:
+                                        if error.errno not in (errno.EOPNOTSUPP,errno.ENOTTY):raise
                                 os.read(self.ep0,0)
-                                self.started=True;self.epoch+=1;self.condition.notify_all();continue
+                                self.started=True;self.condition.notify_all();continue
                             # Stall unsupported setup requests with reverse-direction IO.
                             try:
                                 if records[at]&128:os.read(self.ep0,0)
@@ -81,11 +95,8 @@ class FunctionFS:
             while not self.closed and not stop() and (not self.enabled or not self.started or self.epoch==previous):self.condition.wait(1)
             if stop():raise InterruptedError('PFM stop requested')
             if self.closed:raise EOFError('FunctionFS closed')
-            for fd in (self.rx,self.tx):
-                try:fcntl.ioctl(fd,0x6702) # FUNCTIONFS_FIFO_FLUSH
-                except OSError as error:
-                    if error.errno not in (errno.EOPNOTSUPP,errno.ENOTTY):raise
-            return EndpointStream(self,self.epoch)
+            self.active=EndpointStream(self,self.epoch)
+            return self.active
     def close(self):
         self.closed=True
         for fd in (self.rx,self.tx,self.ep0):os.close(fd)
@@ -114,4 +125,6 @@ class EndpointStream:
                     if n!=len(part):raise ProtocolError('Short endpoint write')
                     break
                 except BlockingIOError:pass
-    def close(self):self.closed=True
+    def close(self):
+        with self.owner.condition:
+            self.closed=True;self.owner.condition.notify_all()

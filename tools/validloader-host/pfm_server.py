@@ -13,7 +13,7 @@ def stop(signum,frame):
 
 def serve(raw,config):
     global stopping
-    channel=None;session=None
+    channel=None;session=None;f=None
     try:
         channel=T.TLSChannel(raw,T.server_context(config['certificate'],config['device_key']),server=True,timeout=30);channel.handshake();f=P.Frames(channel)
         cert=ssl.PEM_cert_to_DER_cert(Path(config['certificate']).read_text());identity=hashlib.sha256(cert).hexdigest()
@@ -59,6 +59,9 @@ def serve(raw,config):
                 # one error; the next authenticated connection can query status.
                 f.send_json({'error':str(error)[:500]});raise
     except (EOFError,OSError,ValueError,TimeoutError,subprocess.SubprocessError) as error:
+        if f is not None:
+            try:f.send_json({'error':str(error)[:500]})
+            except Exception:pass
         print(json.dumps({'session_closed':type(error).__name__,'reason':str(error)[:500]}),flush=True)
     finally:
         if session:session.close()
