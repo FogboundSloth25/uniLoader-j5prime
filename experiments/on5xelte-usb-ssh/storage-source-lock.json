@@ -83,7 +83,9 @@
     }
   ],
   "board_authority": "Private stock SM-G570F boot DT, dwmmc0 and FSYS pins; board-derived files are not distributed. Exact fields checked against the retained OEM pinctrl source.",
-  "limits": "No HS/DDR/voltage switch, no rail control, preserve firmware SMU permissions, no filesystem mounting or data writes; physical eMMC qualification pending.",
+  "limits": "Legacy SDR, one bit, max20MHz; no rail/voltage/DVFS change. Existing upstream SMU setup requests non-secure reads; for7570 the non-secure write bit is omitted. Hardware MMIO acceptance/read path not yet qualified. No data writes or filesystem mounts.",
   "timing_translation": "OEM SDMMC_CLKSEL_TIMING(div,fine,drive,sample): SDR<3,0,2,0> -> upstream sample0 drive2 divider3; DDR required by parser but no DDR capabilities exposed.",
-  "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation."
+  "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation.",
+  "hypothesis": "Preserving firmware SMU configuration enumerated Q313BB but produced immediate sector read EIO; OEM TWRP reads the same BOOT correctly. Existing Exynos SMU initialization with non-secure writes omitted is the single kernel-variable candidate, not a proven root cause.",
+  "physical_write": "Not authorized for automatic deployment while independently observed card wear is outside the updater policy; source/CI work only."
 }

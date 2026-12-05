@@ -42,6 +42,11 @@ def main():
     run(['python3','scripts/ci/on5xelte-supervise-test.py','--out',str(out/'service-supervision.json')])
     with (out/'boot-update-test.txt').open('w') as log:
         run(['python3','scripts/ci/on5xelte-boot-update-test.py'],stdout=log,stderr=subprocess.STDOUT)
+    smu=out/'storage-smu/provenance.json';runner=ROOT/'scripts/ci/on5xelte-usb-storage-smu-test.py'
+    if not smu.exists() or json.loads(smu.read_text()).get('runner_sha256')!=sha(runner.read_bytes()):
+        run(['python3',str(runner),'--source',str(out/'kernel-input/storage-driver.c'),'--header',str(out/'kernel-input/storage-driver.h'),'--out',str(smu.parent)])
+    smu_proof=json.loads(smu.read_text());assert smu_proof['result']=='PASS' and smu_proof['ARM64']=='PASS' and smu_proof['ASan_UBSan']=='PASS'
+    assert smu_proof['source_sha256']==sha((out/'kernel-input/storage-driver.c').read_bytes()) and smu_proof['header_sha256']==sha((out/'kernel-input/storage-driver.h').read_bytes())
     original=(base/'kernel-input/initramfs.cpio.gz').read_bytes()
     neutral,proof=R.build(original,cache,lab_dir=out/'lab');(out/'kernel-input/usb-ssh-noauth.cpio.gz').write_bytes(neutral);save(out/'kernel-input/usb-ssh-rootfs.json',proof)
     image=(out/'kernel-input/Image').read_bytes();results={}

@@ -1,22 +1,39 @@
 --- a/drivers/mmc/host/dw_mmc-exynos.c
 +++ b/drivers/mmc/host/dw_mmc-exynos.c
-@@ -104,6 +104,15 @@
+@@ -104,20 +104,24 @@
  static void dw_mci_exynos_config_smu(struct dw_mci *host)
  {
  	struct dw_mci_exynos_priv_data *priv = host->priv;
+-
+-	/*
+-	 * If Exynos is provided the Security management,
+-	 * set for non-ecryption mode at this time.
++	u32 permissions = SDMMC_MPSCTRL_SECURE_WRITE_BIT |
++			  SDMMC_MPSCTRL_NON_SECURE_READ_BIT |
++			  SDMMC_MPSCTRL_VALID |
++			  SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT;
 +
-+	/* First Exynos7570 storage qualification retains firmware's protection
-+	 * policy. Do not grant non-secure writes across the whole eMMC here.
-+	 */
++	/* SM-G570F needs the same SMU initialization as the upstream Exynos
++	 * path. First qualify reads without granting non-secure data writes.
+ 	 */
 +	if (of_device_is_compatible(host->dev->of_node,
-+				    "samsung,exynos7570-dw-mshc-smu")) {
-+		dev_info_once(host->dev, "retaining firmware eMMC SMU policy\n");
-+		return;
-+	}
++				    "samsung,exynos7570-dw-mshc-smu"))
++		permissions &= ~SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT;
++
+ 	if (priv->ctrl_type == DW_MCI_TYPE_EXYNOS5420_SMU ||
+ 		priv->ctrl_type == DW_MCI_TYPE_EXYNOS7_SMU ||
+ 		priv->ctrl_type == DW_MCI_TYPE_EXYNOS7870_SMU) {
+ 		mci_writel(host, MPSBEGIN0, 0);
+ 		mci_writel(host, MPSEND0, SDMMC_ENDING_SEC_NR_MAX);
+-		mci_writel(host, MPSCTRL0, SDMMC_MPSCTRL_SECURE_WRITE_BIT |
+-			   SDMMC_MPSCTRL_NON_SECURE_READ_BIT |
+-			   SDMMC_MPSCTRL_VALID |
+-			   SDMMC_MPSCTRL_NON_SECURE_WRITE_BIT);
++		mci_writel(host, MPSCTRL0, permissions);
+ 	}
+ }
  
- 	/*
- 	 * If Exynos is provided the Security management,
-@@ -640,6 +649,17 @@
+@@ -640,6 +644,17 @@
  	.prepare_hs400_tuning	= dw_mci_exynos_prepare_hs400_tuning,
  };
  
@@ -34,7 +51,7 @@
  static const struct dw_mci_drv_data artpec_drv_data = {
  	.common_caps		= MMC_CAP_CMD23,
  	.init			= dw_mci_exynos_priv_init,
-@@ -651,6 +671,8 @@
+@@ -651,6 +666,8 @@
  };
  
  static const struct of_device_id dw_mci_exynos_match[] = {

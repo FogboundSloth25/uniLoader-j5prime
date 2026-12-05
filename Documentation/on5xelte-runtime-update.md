@@ -48,6 +48,15 @@ preventing another update in that boot. No reboot is implicit. No other partitio
 partition map or bootloader write is implemented. This does not make a single
 BOOT partition atomic against loss of power.
 
+Automatic writes also require both card lifetime estimates in the defined,
+non-exceeded range and normal pre-EOL status. Unknown/unavailable or beyond-rated
+estimates refuse before staging; the detached worker repeats that check immediately
+before the write. Read-only observation of an existing job stays available when
+health changes. No health override is implemented. Card health is a cached EXT_CSD
+report, not a physical lifetime prediction; a normal pre-EOL value does not clear
+an independently exhausted lifetime estimate. Physical deployment of a new image
+on a handset beyond the policy requires a separate informed operator decision.
+
 The host fixtures exercise the actual updater state machine with mock SSH and
 execute the actual POSIX worker against regular files. They cover mount/identity/
 qualification refusals, full backup/tail verification, a lost launch reply,
@@ -64,9 +73,16 @@ omits the shared Exynos forced DDR/8-bit capabilities and requests one-bit
 legacy SDR at at most 20 MHz. OEM timing fields are translated by their actual
 bit definitions; no guessed rail or voltage-switch operation is added.
 
-For the first physical read qualification, firmware SMU permissions are retained;
-the generic driver's broad non-secure write permission setup is not run for this
-compatible. The first gate is card identity/capacity, BOOT geometry and repeated
+The initial firmware-policy retention profile enumerated the expected card but
+sector reads failed; the OEM recovery path still reads the exact installed BOOT.
+The next single-variable hypothesis restores the existing Exynos SMU initializer
+while omitting its non-secure write permission bit for the 7570 compatible.
+It requests reads only; hardware acceptance and the cause of the earlier errors
+remain unqualified. The actual configuration function is exercised with MMIO/OF
+mocks on native/ARM64 and under sanitizers before Image compilation. This proves
+requested bits/order and unchanged behavior for other compatibles, not hardware.
+
+The first physical gate remains card identity/capacity, BOOT geometry and repeated
 full buffered/direct reads compared with the preserved current image. No filesystem
 mounts or storage writes are introduced by the initramfs. Card health interfaces
 must be read and their availability recorded; missing health data is unknown.

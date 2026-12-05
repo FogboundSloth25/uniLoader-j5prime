@@ -33,13 +33,20 @@ for p in /sys/class/block/mmcblk*p*; do
     test -f "$p/uevent" || continue
     grep -qx 'PARTNAME=BOOT' "$p/uevent" || continue
     found=$((found+1))
-    printf 'NODE='; basename "$p"
+    node=${p##*/}; printf 'NODE=%s\n' "$node"
     printf 'START='; cat "$p/start"
     printf 'SECTORS='; cat "$p/size"
     printf 'DEV='; cat "$p/dev"
     printf 'PARENT='; readlink -f "$p"
 done
 printf 'MATCHES=%s\n' "$found"
+if [ "$found" -eq 1 ]; then
+    card=${node%%p*}
+    for n in life_time pre_eol_info; do
+        case "$n" in life_time) printf 'CARD_LIFE_TIME=';; pre_eol_info) printf 'CARD_PRE_EOL=';; esac
+        if test -r "/sys/class/block/$card/device/$n"; then cat "/sys/class/block/$card/device/$n"; else printf 'UNAVAILABLE\n'; fi
+    done
+fi
 '''
 
 
@@ -132,6 +139,33 @@ def package(image, verification):
     return data, proof
 
 
+def identity_only(live):
+    return {k: v for k, v in live.items() if k not in ['CARD_LIFE_TIME', 'CARD_PRE_EOL']}
+
+
+def validate_write_health(live):
+    life = live.get('CARD_LIFE_TIME', '').lower().split()
+    allowed = {f'0x{x:02x}' for x in range(1, 11)}
+    if len(life) != 2 or not all(x in allowed for x in life):
+        raise ValueError('eMMC lifetime is unknown or beyond rated range; automatic BOOT write refused')
+    if live.get('CARD_PRE_EOL', '').strip().lower() != '0x01':
+        raise ValueError('eMMC pre-EOL is unknown, warning or urgent; automatic BOOT write refused')
+    return {'life_time': life, 'pre_eol': '0x01'}
+
+
+def write_health_guard(live):
+    base = re.fullmatch(r'(mmcblk[0-9]+)p[0-9]+', live['NODE'])
+    if not base:
+        raise ValueError('Invalid eMMC partition')
+    path = '/sys/class/block/' + base[1] + '/device'
+    q = shlex.quote
+    return (f'life=$(cat {q(path + "/life_time")}); set -f; set -- $life; test "$#" -eq 2; '
+            'for wear in "$@"; do case "$wear" in '
+            '0x01|0x02|0x03|0x04|0x05|0x06|0x07|0x08|0x09|0x0a) :;; '
+            '*) echo "eMMC lifetime blocks automatic write" >&2; exit 1;; esac; done; '
+            f'test "$(cat {q(path + "/pre_eol_info")})" = 0x01; ')
+
+
 def device_guard(live):
     q = shlex.quote
     node = '/dev/' + live['NODE']
@@ -159,7 +193,7 @@ def save_record(state, name, value):
     durable_bytes(state / name, (json.dumps(value, indent=2) + '\n').encode())
 
 
-def worker_script(guard, stage, node, image, tail_hash, lock='/run/validloader/boot-update.lock', tool_path='/sbin:/bin:/usr/sbin:/usr/bin'):
+def worker_script(guard, stage, node, image, tail_hash, lock='/run/validloader/boot-update.lock', tool_path='/sbin:/bin:/usr/sbin:/usr/bin', write_guard=''):
     """The same write/readback body is exercised against regular-file fixtures.
 
     Production callers supply a validated eMMC node and device_guard. A mkdir
@@ -189,6 +223,7 @@ test -d {q(lock)}
 test "$(cat {q(lock + "/owner")})" = {q(stage)}
 test "$(wc -c <candidate.img)" -eq {len(image)}
 test "$(sha256sum candidate.img | cut -d ' ' -f1)" = {q(digest(image))}
+{write_guard}
 receipt WRITING
 dd if=candidate.img of={q(node)} bs=4096 conv=notrunc,fsync status=none
 blockdev --flushbufs {q(node)}
@@ -214,7 +249,7 @@ def observe(transport, state):
     if not re.fullmatch(r'/run/validloader/boot-update-[0-9a-f]{32}', stage):
         raise ValueError('Invalid saved stage')
     live = validate_probe(transport.run(PROBE))
-    if live != job['live']:
+    if identity_only(live) != identity_only(job['live']):
         raise ValueError('Boot/device identity changed; preserve recovery and inspect BOOT before proceeding')
     q = shlex.quote
     receipt = transport.run('set -eu; ' + device_guard(live)
@@ -253,6 +288,7 @@ def update(transport, image, current, proof, qualification, state, wait_seconds=
     save_record(state, 'candidate.json', proof)
     live = validate_probe(transport.run(PROBE))
     save_record(state, 'before.json', live)
+    save_record(state, 'write-health.json', validate_write_health(live))
     if (qualification.get('target') != 'SM-G570F/on5xelte'
             or qualification.get('storage_read_qualification') != 'PASS'
             or qualification.get('kernel_release') != live['KERNEL']
@@ -273,12 +309,14 @@ def update(transport, image, current, proof, qualification, state, wait_seconds=
         result = {'result': 'NO_CHANGE', 'BOOT_sha256': digest(image), 'phone_write': False, 'reboot_performed': False}
         save_record(state, 'result.json', result)
         return result
-    if validate_probe(transport.run(PROBE)) != live:
+    latest = validate_probe(transport.run(PROBE))
+    if identity_only(latest) != identity_only(live):
         raise ValueError('Device identity changed during preparation')
+    validate_write_health(latest)
     transport.run('set -eu; for n in nohup setsid sh dd blockdev sha256sum head tail awk mv; do command -v "$n" >/dev/null; done')
     stage = '/run/validloader/boot-update-' + uuid.uuid4().hex
     lock = '/run/validloader/boot-update.lock'
-    worker = worker_script(guard, stage, node, image, digest(backup[len(image):])).encode()
+    worker = worker_script(guard, stage, node, image, digest(backup[len(image):]), write_guard=write_health_guard(live)).encode()
     durable_bytes(state / 'candidate.img', image)
     durable_bytes(state / 'worker.sh', worker)
     save_record(state, 'job.json', {'stage': stage, 'live': live, 'candidate_sha256': digest(image),
