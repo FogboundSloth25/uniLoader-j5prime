@@ -1,0 +1,64 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+umask 077
+state=/run/validloader/pfm
+mkdir -p "$state"
+config=/etc/validloader-pfm/device.json
+[ -r "$config" ] || { echo 'PFM is not provisioned'; exit 1; }
+mkdir /run/validloader/pfm-mode.lock || exit 1
+runtime=/opt/validloader-pfm
+export PYTHONHOME="$runtime/usr"
+export LD_LIBRARY_PATH="$runtime/usr/lib:$runtime/lib"
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH=/usr/lib/validloader-pfm
+pid=
+g=/sys/kernel/config/usb_gadget/validloader
+udc=$(/usr/sbin/validloader-find-udc)
+cleanup() {
+    trap '' INT TERM HUP
+    if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; fi
+    [ ! -e "$g/UDC" ] || printf '\n' >"$g/UDC"
+    [ ! -L "$g/configs/c.1/ffs.pfm" ] || rm "$g/configs/c.1/ffs.pfm"
+    umount /dev/ffs-pfm 2>/dev/null || :
+    rmdir "$g/functions/ffs.pfm" 2>/dev/null || :
+    rm -f /run/validloader/pfm-active
+    rmdir /run/validloader/pfm-mode.lock
+    # The existing SSH supervisor recreates its own gadget configuration.
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM HUP
+touch /run/validloader/pfm-active
+if [ -s /run/validloader/usb.pid ]; then
+    read -r sshpid </run/validloader/usb.pid
+    case "$sshpid" in ''|*[!0-9]*) exit 1;; esac
+    kill -TERM "$sshpid" 2>/dev/null || :
+    i=0; while kill -0 "$sshpid" 2>/dev/null; do i=$((i+1)); [ "$i" -lt 50 ] || exit 1; sleep .1; done
+fi
+mkdir -p /sys/kernel/config
+ grep -q ' /sys/kernel/config configfs ' /proc/mounts || mount -t configfs none /sys/kernel/config
+mkdir -p "$g"
+printf '\n' >"$g/UDC"
+[ ! -L "$g/configs/c.1/ecm.ssh" ] || rm "$g/configs/c.1/ecm.ssh"
+[ ! -d "$g/functions/ecm.ssh" ] || rmdir "$g/functions/ecm.ssh"
+printf '0x1d6b\n' >"$g/idVendor"
+printf '0x0104\n' >"$g/idProduct"
+printf '0x0200\n' >"$g/bcdUSB"
+mkdir -p "$g/strings/0x409" "$g/configs/c.1/strings/0x409"
+printf 'validloader\n' >"$g/strings/0x409/manufacturer"
+printf 'validloader PFM\n' >"$g/strings/0x409/product"
+printf 'validloader-pfm-v1\n' >"$g/strings/0x409/serialnumber"
+printf 'PFM authenticated bulk\n' >"$g/configs/c.1/strings/0x409/configuration"
+mkdir -p "$g/functions/ffs.pfm" /dev/ffs-pfm
+mount -t functionfs pfm /dev/ffs-pfm
+ln -s "$g/functions/ffs.pfm" "$g/configs/c.1/ffs.pfm"
+rm -f "$state/descriptors-ready"
+"$runtime/lib/ld-musl-aarch64.so.1" --library-path "$LD_LIBRARY_PATH" "$runtime/usr/bin/python3" /usr/lib/validloader-pfm/pfm_server.py --config "$config" >"$state/server.log" 2>&1 &
+pid=$!
+i=0
+while [ ! -e "$state/descriptors-ready" ]; do
+    kill -0 "$pid";i=$((i+1));[ "$i" -lt 100 ] || exit 1;sleep .1
+done
+printf '%s\n' "$udc" >"$g/UDC"
+wait "$pid"

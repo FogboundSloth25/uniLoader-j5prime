@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Real TLS and native programmer I/O on disposable regular-file fixtures only."""
+from pathlib import Path
+import argparse,hashlib,importlib.util,json,os,socket,struct,subprocess,tempfile,threading
+import pfm_protocol as P
+import pfm_server as S
+from pfm_backend import Backend
+spec=importlib.util.spec_from_file_location('pfm_cli',Path(__file__).with_name('validloader-pfm.py'));C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C)
+class Stream:
+ def __init__(self,s):self.s=s
+ def read(self,size,timeout):self.s.settimeout(timeout);return self.s.recv(min(size,997))
+ def write_all(self,data,timeout):self.s.settimeout(timeout);self.s.sendall(data)
+ def close(self):self.s.close()
+def main():
+ p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--arm64',action='store_true');a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
+ repo=Path(__file__).resolve().parents[2];checks=[]
+ with tempfile.TemporaryDirectory(prefix='pfm-integration-')as tmp:
+  t=Path(tmp);keys=t/'keys';subprocess.run(['python3',str(Path(__file__).with_name('validloader-pfm-keys.py')),'--out',str(keys)],check=True,stdout=subprocess.DEVNULL)
+  prefix=['qemu-aarch64','-cpu','cortex-a53'] if a.arm64 else []
+  if a.arm64:assert os.environ.get('GITHUB_ACTIONS')=='true','All QEMU runs belong to Actions'
+  native=t/'native';subprocess.run(['aarch64-linux-gnu-gcc' if a.arm64 else 'cc',*(['-static','-march=armv8-a','-mbranch-protection=none'] if a.arm64 else []),'-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-DPFM_FILE_FIXTURE',str(repo/'experiments/on5xelte-pfm/programmer.c'),'-o',str(native)],check=True)
+  # Signed synthetic AArch64 ELF exercises the container/auth boundary. The
+  # already-verified payload is explicitly substituted with native x86 code
+  # only in this harness so real IO can run without local QEMU.
+  elf=bytearray(64);elf[:7]=b'\x7fELF\x02\x01\x01';struct.pack_into('<HHI',elf,16,2,183,1)
+  payload=native.read_bytes() if a.arm64 else bytes(elf)
+  programmer=P.pack_programmer(payload,keys/'programmer-signing.pem')
+  device=t/'device';original=os.urandom(2*1024*1024);device.write_bytes(original)
+  certificate=__import__('ssl').PEM_cert_to_DER_cert((keys/'device-tls.crt').read_text());identity=hashlib.sha256(certificate).hexdigest()
+  cfg={'state':str(t/'state'),'fixture':str(device),'programmer_prefix':prefix,'certificate':str(keys/'device-tls.crt'),'device_key':str(keys/'device-tls.key'),'client_public_key':str(keys/'client.pub.pem'),'programmer_public_key':str(keys/'programmer-signing.pub.pem')}
+  host={'ca':str(keys/'tls-ca.crt'),'device_fingerprint':identity,'client_key':str(keys/'client.pem')}
+  opened=[]
+  def factory(payload,manifest,config):
+   assert payload==(native.read_bytes() if a.arm64 else bytes(elf));opened.append(True);return Backend(native.read_bytes(),manifest,config)
+  old=S.Backend;S.Backend=factory
+  def connect(h=host,program=programmer):
+   one,two=socket.socketpair();thread=threading.Thread(target=S.serve,args=(Stream(one),cfg),daemon=True);thread.start()
+   try:return C.Client(Stream(two),h,program),thread
+   except BaseException:two.close();thread.join(4);raise
+  try:
+   cli,thread=connect()
+   try:
+    assert cli.call('partitions')['partitions'][0]['bytes']==len(original);checks.append('authenticated partitions')
+    target=t/'dump';result=cli.read({'target':'fixture'},target);assert target.read_bytes()==original;checks.append('fragmented TLS full dump + end-to-end digest')
+    data=os.urandom(1024*1024+512);src=t/'new';src.write_bytes(data);receipt=t/'receipt'
+    result=cli.write({'target':'fixture','offset':512},src,receipt);assert result['state']=='verified';assert device.read_bytes()==original[:512]+data+original[512+len(data):];checks.append('native write/fsync/independent readback + untouched boundaries')
+    assert cli.call('status')['id']==result['id'];checks.append('persistent RAM receipt')
+   finally:cli.close();thread.join(4);assert not thread.is_alive()
+   cli,thread=connect()
+   try:
+    assert cli.call('status')['state']=='verified';checks.append('status survives new authenticated session')
+    try:cli.call('hash',target='../../etc/passwd',offset=0,length=512);raise AssertionError('unsafe target accepted')
+    except P.ProtocolError:checks.append('path injection refused')
+   finally:cli.close();thread.join(4)
+   count=len(opened)
+   wrong=dict(host);wrong['client_key']=str(keys/'programmer-signing.pem')
+   try:connect(wrong);raise AssertionError('wrong key accepted')
+   except (P.ProtocolError,OSError):pass
+   assert len(opened)==count;checks.append('wrong client cannot instantiate storage backend')
+   changed=bytearray(programmer);changed[-1]^=1
+   try:connect(program=bytes(changed));raise AssertionError('bad programmer accepted')
+   except (P.ProtocolError,OSError):pass
+   assert len(opened)==count;checks.append('bad programmer cannot instantiate storage backend')
+   b=Backend(native.read_bytes(),{},cfg)
+   try:
+    before=device.read_bytes();b.begin({'target':'fixture','offset':0,'length':512,'sha256':'0'*64,'id':'a'*32});b.chunk(b'x'*512)
+    try:b.commit();raise AssertionError('bad digest committed')
+    except P.ProtocolError:pass
+    assert device.read_bytes()==before;checks.append('corrupt staged image causes zero storage writes')
+   finally:b.close()
+   for off,length in [(-512,512),(0,0),(1,512),(0,513),(len(original),512),(2**64,512)]:
+    b=Backend(native.read_bytes(),{},cfg)
+    try:
+     try:b.region({'target':'fixture','offset':off,'length':length});raise AssertionError('bad region accepted')
+     except P.ProtocolError:pass
+    finally:b.close()
+   checks.append('range/overflow/alignment negatives')
+   selected=C.programmer_path(None,prompt=lambda question:str(src),interactive=True);assert selected==src;checks.append('missing programmer prompts interactively')
+   try:C.programmer_path(None,interactive=False);raise AssertionError('noninteractive prompt')
+   except P.ProtocolError:checks.append('noninteractive missing programmer refuses with option hint')
+   for op,off,length in [('read','1','512'),('write','0',str(len(original)+512))]:
+    r=subprocess.run([*prefix,str(native),op,str(device),off,length],input=b'',capture_output=True);assert r.returncode!=0
+   checks.append('native programmer independently enforces geometry')
+  finally:S.Backend=old
+ result={'result':'PASS','checks':checks,'count':len(checks),'ARM64':a.arm64,'boundary':('Actual AArch64 signed executable under Cortex-A53 QEMU user in Actions; regular-file media, no USB/MMC hardware' if a.arm64 else 'Native fixture I/O and real TLS1.3 over fragmented socketpair; synthetic ARM64 signed container, x86 executable substitution only in harness; no USB/MMC hardware or local QEMU')}
+ (a.out/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2))
+if __name__=='__main__':main()

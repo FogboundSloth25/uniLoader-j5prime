@@ -3,6 +3,8 @@
 set -eu
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 umask 077
+# Exclusive authenticated PFM owns the gadget until it exits.
+while [ -e /run/validloader/pfm-active ]; do sleep 1; done
 fail() { echo "USB_SSH_FAIL: $*"; exit 1; }
 configfs_write() {
     echo "USB_SSH_CONFIGFS_WRITE=$1"

@@ -310,7 +310,14 @@ int main(int argc, char **argv)
                         else {child=0;message(&s,"Unable to start diagnostics");}
                     } else if(request==NORMAL)message(&s,"Normal unavailable: no verified Nura boot target");
                     else if(request==FLASH)message(&s,"Flash transport not installed in this prototype");
-                    else if(request==PFM)message(&s,"PFM authentication backend not installed yet");
+                    else if(request==PFM && child==0) {
+                        if(access("/etc/validloader-pfm/device.json",R_OK)) { message(&s,"PFM has not been provisioned"); continue; }
+                        memset(pixels,0,(size_t)f.line_length*HEIGHT);
+                        child=fork();
+                        if(!child) { execl("/usr/sbin/validloader-pfm-mode","validloader-pfm-mode",(char*)NULL);_exit(127); }
+                        if(child>0) { s.screen=LAB;publish(&s,child); }
+                        else {child=0;message(&s,"Unable to start PFM");}
+                    }
                 }
             }
         }

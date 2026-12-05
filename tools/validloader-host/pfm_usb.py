@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Raw USB bulk streams; TLS framing lives above this module."""
+import os, select, struct, threading, time
+from pathlib import Path
+from pfm_protocol import ProtocolError
+INTERFACE=(255,86,1)
+def fragments(data):
+    while data:
+        n=min(len(data),16383)
+        if n%64==0:n-=1
+        yield data[:n];data=data[n:]
+class HostUSB:
+    def __init__(self,usb_path,timeout=15):
+        import usb.core,usb.util
+        p=Path('/sys/bus/usb/devices')/usb_path
+        if not p.is_dir():raise ProtocolError('Selected physical USB path is absent')
+        bus=int((p/'busnum').read_text());address=int((p/'devnum').read_text())
+        self.device=usb.core.find(bus=bus,address=address);self.util=usb.util
+        if self.device is None:raise ProtocolError('Selected USB device disappeared')
+        product=usb.util.get_string(self.device,self.device.iProduct)
+        if product!='validloader PFM':raise ProtocolError('Selected USB device is not PFM')
+        matches=[i for c in self.device for i in c if (i.bInterfaceClass,i.bInterfaceSubClass,i.bInterfaceProtocol)==INTERFACE]
+        if len(matches)!=1:raise ProtocolError('Expected one PFM USB interface')
+        interface=matches[0];self.number=interface.bInterfaceNumber
+        usb.util.claim_interface(self.device,self.number)
+        self.device.ctrl_transfer(0x41,0x56,1,self.number,b"",timeout=2000)
+        self.input=next(e for e in interface if e.bEndpointAddress&128)
+        self.output=next(e for e in interface if not e.bEndpointAddress&128)
+    def read(self,size,timeout):return bytes(self.input.read(size,timeout=max(1,int(timeout*1000))))
+    def write_all(self,data,timeout):
+        end=time.monotonic()+timeout
+        for part in fragments(data):
+            if time.monotonic()>=end:raise TimeoutError('USB write deadline')
+            n=self.output.write(part,timeout=max(1,int((end-time.monotonic())*1000)))
+            if n!=len(part):raise ProtocolError('Short USB write; session closed')
+    def close(self):
+        self.util.release_interface(self.device,self.number);self.util.dispose_resources(self.device)
+class FunctionFS:
+    def __init__(self,mountpoint):
+        self.root=Path(mountpoint);self.ep0=os.open(self.root/'ep0',os.O_RDWR)
+        def ds(packet):return struct.pack('<BBBBBBBBB',9,4,0,0,2,*INTERFACE,1)+struct.pack('<BBBBHB',7,5,1,2,packet,0)+struct.pack('<BBBBHB',7,5,130,2,packet,0)
+        body=struct.pack('<II',3,3)+ds(64)+ds(512)
+        data=struct.pack('<III',3,12+len(body),3)+body
+        if os.write(self.ep0,data)!=len(data):raise ProtocolError('Short FunctionFS descriptors')
+        body=struct.pack('<H',0x409)+b'PFM authenticated storage\0'
+        data=struct.pack('<IIII',2,16+len(body),1,1)+body
+        if os.write(self.ep0,data)!=len(data):raise ProtocolError('Short FunctionFS strings')
+        self.rx=os.open(self.root/'ep1',os.O_RDONLY|os.O_NONBLOCK)
+        self.tx=os.open(self.root/'ep2',os.O_WRONLY|os.O_NONBLOCK)
+        self.enabled=False;self.started=False;self.epoch=0;self.condition=threading.Condition();self.closed=False
+        threading.Thread(target=self.events,daemon=True).start()
+    def events(self):
+        try:
+            while not self.closed:
+                records=os.read(self.ep0,12*8)
+                if not records:break
+                if len(records)%12:raise ProtocolError('Truncated FunctionFS event')
+                for at in range(0,len(records),12):
+                    kind=records[at+8]
+                    with self.condition:
+                        if kind==2:self.enabled=True;self.started=False
+                        elif kind in (1,3):self.enabled=False;self.started=False;self.epoch+=1
+                        elif kind==4:
+                            request_type,request,value,index,length=struct.unpack_from('<BBHHH',records,at)
+                            if request_type==0x41 and request==0x56 and value==1 and length==0 and self.enabled:
+                                os.read(self.ep0,0)
+                                self.started=True;self.epoch+=1;self.condition.notify_all();continue
+                            # Stall unsupported setup requests with reverse-direction IO.
+                            try:
+                                if records[at]&128:os.read(self.ep0,0)
+                                else:os.write(self.ep0,b'')
+                            except OSError:pass
+                        self.condition.notify_all()
+        except OSError:pass
+        finally:
+            with self.condition:self.closed=True;self.condition.notify_all()
+    def accept(self,previous=-1,stop=lambda:False):
+        with self.condition:
+            while not self.closed and not stop() and (not self.enabled or not self.started or self.epoch==previous):self.condition.wait(1)
+            if stop():raise InterruptedError('PFM stop requested')
+            if self.closed:raise EOFError('FunctionFS closed')
+            return EndpointStream(self,self.epoch)
+    def close(self):
+        self.closed=True
+        for fd in (self.rx,self.tx,self.ep0):os.close(fd)
+class EndpointStream:
+    def __init__(self,owner,epoch):self.owner=owner;self.epoch=epoch;self.closed=False
+    def ready(self,fd,write,deadline):
+        while True:
+            if self.closed or self.owner.closed or not self.owner.enabled or self.epoch!=self.owner.epoch:raise EOFError('USB session disconnected')
+            left=deadline-time.monotonic()
+            if left<=0:raise TimeoutError('PFM endpoint timeout')
+            r,w,_=select.select([] if write else [fd],[fd] if write else [],[],min(.2,left))
+            if r or w:return
+    def read(self,size,timeout):
+        end=time.monotonic()+timeout
+        while True:
+            self.ready(self.owner.rx,False,end)
+            try:return os.read(self.owner.rx,size)
+            except BlockingIOError:pass
+    def write_all(self,data,timeout):
+        end=time.monotonic()+timeout
+        for part in fragments(data):
+            while True:
+                self.ready(self.owner.tx,True,end)
+                try:
+                    n=os.write(self.owner.tx,part)
+                    if n!=len(part):raise ProtocolError('Short endpoint write')
+                    break
+                except BlockingIOError:pass
+    def close(self):self.closed=True

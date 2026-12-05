@@ -1,0 +1,34 @@
+name: J5 Prime PFM software qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - "tools/validloader-host/**"
+      - "experiments/on5xelte-pfm/**"
+      - ".github/workflows/on5xelte-pfm.yml"
+permissions:
+  contents: read
+jobs:
+  pfm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user openssl
+      - name: Native TLS authentication and storage fixtures
+        run: |
+          mkdir -p dist/pfm
+          python3 tools/validloader-host/pfm-self-test.py > dist/pfm/auth.json
+          python3 tools/validloader-host/pfm-tls-self-test.py > dist/pfm/tls.json
+          python3 tools/validloader-host/pfm-integration-test.py --out dist/pfm/native
+      - name: Actual signed ARM64 programmer over TLS with real file IO
+        run: |
+          python3 tools/validloader-host/pfm-integration-test.py --arm64 --out dist/pfm/arm64
+          aarch64-linux-gnu-gcc -static -Os -s -march=armv8-a -mbranch-protection=none -Wall -Wextra -Werror -Wno-misleading-indentation experiments/on5xelte-pfm/programmer.c -o dist/pfm/programmer.elf
+          sha256sum dist/pfm/programmer.elf > dist/pfm/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: on5xelte-pfm-${{ github.sha }}
+          path: dist/pfm/
