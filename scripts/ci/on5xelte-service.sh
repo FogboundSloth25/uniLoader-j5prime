@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 set -euo pipefail
+if [[ "${FRESH_KERNEL:-0}" != 1 ]]; then
+  exec python3 "$(dirname "$0")/on5xelte-service-continue.py"
+fi
 cd "$(dirname "$0")/../.."
 project="$PWD"
 out="$project/dist/on5xelte-service"

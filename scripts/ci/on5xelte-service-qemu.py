@@ -71,6 +71,28 @@ def observe(case,loader,expected):
   save(case/'result.json',result)
  return result
 
+def handoff_gates(out,base,loaderbase):
+ assert os.environ.get('GITHUB_ACTIONS')=='true','QEMU belongs to Actions'
+ os.chdir(ROOT)
+ image=(out/'kernel-input/Image').read_bytes()
+ ramdisk=(out/'kernel-input/service-initramfs.cpio.gz').read_bytes()
+ original=(out/'kernel-input/original-initramfs.cpio.gz').read_bytes()
+ proof=json.loads((out/'service-rootfs.json').read_text())
+ phone=out/'phone-service'
+ phone_identity=S.loader(phone,image,(phone/'on5xelte-service.dtb').read_bytes(),ramdisk,loaderbase,phone=True)
+ # CI-only independent second init, Image and initramfs, never packaged for phone.
+ case=out/'service-qemu';case.mkdir();second=(E/'service-ci-second-init').read_bytes();second_rd=S.add_file(original,'service-second-init',second);(case/'second-initramfs.cpio.gz').write_bytes(second_rd)
+ ci_rd=S.add_file(ramdisk,'service-ci-init',(E/'service-ci-init').read_bytes());ci_rd=S.add_file(ci_rd,'ci-Image',image);ci_rd=S.add_file(ci_rd,'ci-second-initramfs.cpio.gz',second_rd)
+ dt=bootargs((base/'qemu/quad/fixture.dts').read_text(),'console=ttyAMA0,115200 rdinit=/service-ci-init maxcpus=4 loglevel=8 ignore_loglevel clk_ignore_unused pd_ignore_unused panic=0')
+ (case/'fixture.dts').write_text(dt);run(['dtc','-I','dts','-O','dtb','-o',str(case/'fixture.dtb'),str(case/'fixture.dts')]);identity=S.loader(case,image,(case/'fixture.dtb').read_bytes(),ci_rd,loaderbase)
+ ppm=(out/'service-native/preview/splash.ppm').read_bytes();magic,dims,limit,rgb=ppm.split(b'\n',3);assert magic==b'P6' and dims==b'720 1280' and limit==b'255';expected=bytearray(0x384000);expected[0::4]=rgb[2::3];expected[1::4]=rgb[1::3];expected[2::4]=rgb[0::3];expected[3::4]=bytes([255])*(720*1280)
+ result=observe(case,case/'uniLoader.bin',bytes(expected))
+ commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+ save(phone/'manifest.json',{'target':'SM-G570F/on5xelte','purpose':'validloader-service-prototype-v1','loader_commit':commit,'kernel_commit':'fe6ff8d5d675c01793b9f051d16055dd4aa75244','kernel_build':json.loads((out/'kernel-build-provenance.json').read_text()),**phone_identity,'authorization_present':False,'service_rootfs':proof,'software_gates':'PASS exact splash/second-kernel/strict SSH/DT/native fixtures','Nura_own_DTB':'not yet qualified','PFM_Flash':'backends not implemented','phone_physical':'pending; never infer hardware acceptance from QEMU'})
+ save(out/'result.json',{'result':'PASS','source_commit':commit,'kernel_commit':'fe6ff8d5d675c01793b9f051d16055dd4aa75244','service':result,'SSH':json.loads((out/'usb-ssh/result.json').read_text()),'native':json.loads((out/'service-native/provenance.json').read_text()),'phone_write':False,'hardware':'not emulated; pending physical acceptance'})
+ for directory in [phone,out]:
+  (directory/'SHA256SUMS').write_text(''.join(f'{sha(f.read_bytes())}  {f.relative_to(directory)}\n'for f in sorted(directory.rglob('*'))if f.is_file() and f.name!='SHA256SUMS'))
+
 def main():
  assert os.environ.get('GITHUB_ACTIONS')=='true','All QEMU execution belongs to GitHub Actions'
  parser=argparse.ArgumentParser();parser.add_argument('--out',type=Path,required=True);parser.add_argument('--base',type=Path,required=True);parser.add_argument('--linux',type=Path,required=True);a=parser.parse_args();out=a.out.resolve();base=a.base.resolve();linux=a.linux.resolve();os.chdir(ROOT)
@@ -99,17 +121,5 @@ def main():
  pre=subprocess.check_output(['aarch64-linux-gnu-gcc','-E','-P','-x','assembler-with-cpp','-nostdinc','-undef','-D__DTS__','-I'+str(linux/'include'),str(phone/'on5xelte-service.dts')]);(phone/'preprocessed.dts').write_bytes(pre)
  run(['dtc','-I','dts','-O','dtb','-o',str(phone/'on5xelte-service.dtb'),str(phone/'preprocessed.dts')])
  v=subprocess.run(['dt-validate','-s',str(linux/'Documentation/devicetree/bindings/processed-schema.json'),str(phone/'on5xelte-service.dtb')],capture_output=True,text=True);(phone/'schema-check.txt').write_text(v.stdout+v.stderr);assert v.returncode==0 and not v.stdout.strip() and not v.stderr.strip()
- phone_identity=S.loader(phone,image,(phone/'on5xelte-service.dtb').read_bytes(),ramdisk,loaderbase,phone=True)
- # CI-only independent second init, Image and initramfs, never packaged for phone.
- case=out/'service-qemu';case.mkdir();second=(E/'service-ci-second-init').read_bytes();second_rd=S.add_file(original,'service-second-init',second);(case/'second-initramfs.cpio.gz').write_bytes(second_rd)
- ci_rd=S.add_file(ramdisk,'service-ci-init',(E/'service-ci-init').read_bytes());ci_rd=S.add_file(ci_rd,'ci-Image',image);ci_rd=S.add_file(ci_rd,'ci-second-initramfs.cpio.gz',second_rd)
- dt=bootargs((base/'qemu/quad/fixture.dts').read_text(),'console=ttyAMA0,115200 rdinit=/service-ci-init maxcpus=4 loglevel=8 ignore_loglevel clk_ignore_unused pd_ignore_unused panic=0')
- (case/'fixture.dts').write_text(dt);run(['dtc','-I','dts','-O','dtb','-o',str(case/'fixture.dtb'),str(case/'fixture.dts')]);identity=S.loader(case,image,(case/'fixture.dtb').read_bytes(),ci_rd,loaderbase)
- ppm=(out/'service-native/preview/splash.ppm').read_bytes();magic,dims,limit,rgb=ppm.split(b'\n',3);assert magic==b'P6' and dims==b'720 1280' and limit==b'255';expected=bytearray(0x384000);expected[0::4]=rgb[2::3];expected[1::4]=rgb[1::3];expected[2::4]=rgb[0::3];expected[3::4]=bytes([255])*(720*1280)
- result=observe(case,case/'uniLoader.bin',bytes(expected))
- commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
- save(phone/'manifest.json',{'target':'SM-G570F/on5xelte','purpose':'validloader-service-prototype-v1','loader_commit':commit,'kernel_commit':'fe6ff8d5d675c01793b9f051d16055dd4aa75244','kernel_build':json.loads((out/'kernel-build-provenance.json').read_text()),**phone_identity,'authorization_present':False,'service_rootfs':proof,'software_gates':'PASS exact splash/second-kernel/strict SSH/DT/native fixtures','Nura_own_DTB':'not yet qualified','PFM_Flash':'backends not implemented','phone_physical':'pending; never infer hardware acceptance from QEMU'})
- save(out/'result.json',{'result':'PASS','source_commit':commit,'kernel_commit':'fe6ff8d5d675c01793b9f051d16055dd4aa75244','service':result,'SSH':json.loads((out/'usb-ssh/result.json').read_text()),'native':json.loads((out/'service-native/provenance.json').read_text()),'phone_write':False,'hardware':'not emulated; pending physical acceptance'})
- for directory in [phone,out]:
-  (directory/'SHA256SUMS').write_text(''.join(f'{sha(f.read_bytes())}  {f.relative_to(directory)}\n'for f in sorted(directory.rglob('*'))if f.is_file() and f.name!='SHA256SUMS'))
+ handoff_gates(out,base,loaderbase)
 if __name__=='__main__':main()

@@ -5,8 +5,11 @@ export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-printf 'SECOND_UUID='; cat /proc/sys/kernel/random/boot_id
-printf 'SECOND_CPU_ONLINE='; cat /sys/devices/system/cpu/online
-printf 'SECOND_PROCESSORS='; grep -c '^processor' /proc/cpuinfo
+# Keep info-level kernel messages from splitting userspace observation records.
+# The kernel ring retains them; warnings/errors remain visible to the observer.
+printf '5\n' >/proc/sys/kernel/printk
+printf 'SECOND_UUID=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
+printf 'SECOND_CPU_ONLINE=%s\n' "$(cat /sys/devices/system/cpu/online)"
+printf 'SECOND_PROCESSORS=%s\n' "$(grep -c '^processor' /proc/cpuinfo)"
 echo SERVICE_CI_SECOND_READY
 while :; do sleep 60; done

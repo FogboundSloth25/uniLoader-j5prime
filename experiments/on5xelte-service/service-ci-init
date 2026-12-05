@@ -6,12 +6,15 @@ export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-printf 'FIRST_UUID='; cat /proc/sys/kernel/random/boot_id
-printf 'FIRST_CPU_ONLINE='; cat /sys/devices/system/cpu/online
+# Keep info-level kernel messages from splitting userspace observation records.
+# The kernel ring retains them; warnings/errors remain visible to the observer.
+printf '5\n' >/proc/sys/kernel/printk
+printf 'FIRST_UUID=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
+printf 'FIRST_CPU_ONLINE=%s\n' "$(cat /sys/devices/system/cpu/online)"
 echo 0 >/sys/devices/system/cpu/cpu3/online
 [ "$(cat /sys/devices/system/cpu/online)" = 0-2 ] || { echo SERVICE_CI_FAIL_OFFLINE; exit 1; }
 echo 1 >/sys/devices/system/cpu/cpu3/online
-printf 'HOTPLUG_RESTORED='; cat /sys/devices/system/cpu/online
+printf 'HOTPLUG_RESTORED=%s\n' "$(cat /sys/devices/system/cpu/online)"
 echo SERVICE_CI_FIRST_READY
 read -r answer
 [ "$answer" = GO ] || exit 1

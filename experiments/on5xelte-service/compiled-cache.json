@@ -1,0 +1,21 @@
+{
+  "source_commit": "f6f17acb12dbcb9fc716e9ec5c62ea07c898c813",
+  "run": 47550277320,
+  "artifact_id": 15945143038,
+  "artifact_bytes": 142206141,
+  "artifact_digest": "sha256:38334a4c48bed26e619fd6e151e52cab5639f1e50fa5cfce3961f15a5ded2ffe",
+  "completed": [
+    "fresh Linux Image compile",
+    "native and ARM64 renderer and input self-tests",
+    "ASan/UBSan renderer tests",
+    "strict SSH positive/negative controls",
+    "phone DT validation",
+    "CPU3 off/on observed; output record interleaved"
+  ],
+  "remaining": [
+    "actual-loader centered pixels before UI",
+    "tty0 must not paint",
+    "kexec_file second kernel and four CPU acceptance"
+  ],
+  "failure": "Info-level CPU3 printk interleaved HOTPLUG_RESTORED prefix and value; observer did not accept it. No physical phone action."
+}

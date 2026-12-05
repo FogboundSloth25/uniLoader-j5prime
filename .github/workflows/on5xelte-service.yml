@@ -1,6 +1,11 @@
 name: J5 Prime validloader service boot
 on:
   workflow_dispatch:
+    inputs:
+      fresh_kernel:
+        description: Rebuild only when service kernel inputs changed
+        type: boolean
+        default: false
   push:
     branches: ["port/on5xelte-uniloader"]
     paths:
@@ -21,6 +26,7 @@ jobs:
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
+      FRESH_KERNEL: ${{ (inputs.fresh_kernel || contains(github.event.head_commit.message, '[fresh-kernel]')) && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Install cross compiler and software-only validation dependencies
