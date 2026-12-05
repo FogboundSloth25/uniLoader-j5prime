@@ -270,9 +270,21 @@ int main(int argc, char **argv)
         /* Discover and snapshot held keys first; no cosmetic fixed boot delay.
          * Until a verified OS target exists, the correct fallback is the menu. */
         if (s.screen==SPLASH) open_menu(&s,"No verified Nura boot target configured");
+        /* Root-only RAM request permits unattended deployment over the already
+         * authenticated SSH channel. It only enters PFM; storage stays locked. */
+        if(child==0 && access("/run/validloader/pfm-request",F_OK)==0) {
+            unlink("/run/validloader/pfm-request");
+            if(access("/etc/validloader-pfm/device.json",R_OK)==0) {
+                memset(pixels,0,(size_t)f.line_length*HEIGHT);
+                child=fork();
+                if(!child) {execl("/usr/sbin/validloader-pfm-mode","validloader-pfm-mode",(char*)NULL);_exit(127);}
+                if(child>0) {s.screen=LAB;publish(&s,child);}
+                else {child=0;message(&s,"Unable to start PFM");}
+            } else message(&s,"PFM has not been provisioned");
+        }
         if (child>0) {
             int status;pid_t ended=waitpid(child,&status,WNOHANG);
-            if(ended==child) { child=0;open_menu(&s,"Diagnostics closed; choose a boot mode"); }
+            if(ended==child) { child=0;open_menu(&s,"Service mode closed; choose a boot mode"); }
         }
         if (s.dirty && s.screen!=LAB) {
             render(&s);

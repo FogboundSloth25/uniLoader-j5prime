@@ -112,7 +112,7 @@ class Client:
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--config',type=Path,default=Path(__file__).resolve().with_name('pfm-connection.json'));p.add_argument('--programmer',type=Path);p.add_argument('--usb-path');p.add_argument('--yes',action='store_true',help='Explicitly authorize the selected write/reboot without a prompt')
     sub=p.add_subparsers(dest='command',required=True)
-    for op in ('info','partitions','status','flush'):sub.add_parser(op)
+    for op in ('info','partitions','status','flush','exit'):sub.add_parser(op)
     for op in ('read','write','hash','verify'):
         s=sub.add_parser(op);s.add_argument('--partition','--device',dest='target',required=True);s.add_argument('--offset',type=lambda x:int(x,0),default=0)
         if op in ('read','hash'):s.add_argument('--length',type=lambda x:int(x,0))

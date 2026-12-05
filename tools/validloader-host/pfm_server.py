@@ -12,6 +12,7 @@ def stop(signum,frame):
     stopping=True
 
 def serve(raw,config):
+    global stopping
     channel=None;session=None
     try:
         channel=T.TLSChannel(raw,T.server_context(config['certificate'],config['device_key']),server=True,timeout=30);channel.handshake();f=P.Frames(channel)
@@ -45,6 +46,8 @@ def serve(raw,config):
                     commit=f.receive_json()
                     if commit!={'commit':a.get('id')}:raise P.ProtocolError('Wrong commit identity')
                     f.send_json(b.commit())
+                elif op=='exit':
+                    f.send_json({'leaving':True});stopping=True;return
                 elif op=='reboot':
                     if a.get('mode','normal')not in ('normal','recovery','download'):raise P.ProtocolError('Invalid reboot mode')
                     if config.get('fixture'):raise P.ProtocolError('Reboot disabled in fixture')
