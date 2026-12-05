@@ -17,7 +17,7 @@ for row in lock['packages']:
    if item.isdir():target.mkdir(parents=True,exist_ok=True)
    elif item.isreg():target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(tar.extractfile(item).read());target.chmod(item.mode)
    elif item.issym():
-    assert not item.linkname.startswith('/') and '..'not in Path(item.linkname).parts
+    assert not item.linkname.startswith('/') and (target.parent/item.linkname).resolve().is_relative_to(stage.resolve())
     target.parent.mkdir(parents=True,exist_ok=True);target.unlink(missing_ok=True);target.symlink_to(item.linkname)
 loader=stage/'lib/ld-musl-aarch64.so.1';libraries=str(stage/'usr/lib')+':'+str(stage/'lib')
 env={**os.environ,'PYTHONHOME':str(stage/'usr'),'PYTHONPATH':str(root/'tools/validloader-host'),'PYTHONDONTWRITEBYTECODE':'1'}
