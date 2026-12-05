@@ -48,6 +48,12 @@ def main():
     smu_proof=json.loads(smu.read_text());assert smu_proof['result']=='PASS' and smu_proof['ARM64']=='PASS' and smu_proof['ASan_UBSan']=='PASS'
     assert smu_proof['source_sha256']==sha((out/'kernel-input/storage-driver.c').read_bytes()) and smu_proof['header_sha256']==sha((out/'kernel-input/storage-driver.h').read_bytes())
     assert smu_proof['binding_sha256']==sha((out/'kernel-input/storage-binding.yaml').read_bytes())
+    timeout_proof_path=out/'storage-timeout/provenance.json';timeout_runner=ROOT/'scripts/ci/on5xelte-usb-storage-timeout-test.py'
+    if not timeout_proof_path.exists() or json.loads(timeout_proof_path.read_text()).get('runner_sha256')!=sha(timeout_runner.read_bytes()):
+        run(['python3',str(timeout_runner),'--source',str(out/'kernel-input/storage-driver.c'),'--out',str(timeout_proof_path.parent)])
+    timeout_proof=json.loads(timeout_proof_path.read_text())
+    assert timeout_proof['result']=='PASS' and timeout_proof['ARM64']=='PASS' and timeout_proof['ASan_UBSan']=='PASS'
+    assert timeout_proof['source_sha256']==sha((out/'kernel-input/storage-driver.c').read_bytes())
     original=(base/'kernel-input/initramfs.cpio.gz').read_bytes()
     neutral,proof=R.build(original,cache,lab_dir=out/'lab');(out/'kernel-input/usb-ssh-noauth.cpio.gz').write_bytes(neutral);save(out/'kernel-input/usb-ssh-rootfs.json',proof)
     image=(out/'kernel-input/Image').read_bytes();results={}

@@ -100,7 +100,25 @@
  
  	if (priv->ctrl_type >= DW_MCI_TYPE_EXYNOS5420) {
  		priv->saved_strobe_ctrl = mci_readl(host, HS400_DLINE_CTRL);
-@@ -199,9 +243,7 @@
+@@ -144,10 +188,15 @@
+ 		host->dma_threshold = 512;
+ 	}
+ 
+-	if (priv->ctrl_type == DW_MCI_TYPE_ARTPEC8) {
+-		/* Quirk needed for the ARTPEC-8 SoC */
++	if (priv->ctrl_type == DW_MCI_TYPE_ARTPEC8 ||
++	    of_device_is_compatible(host->dev->of_node,
++				    "samsung,exynos7570-dw-mshc-smu")) {
++		/* These controllers do not deliver DTO after a data error. */
+ 		host->quirks |= DW_MMC_QUIRK_EXTENDED_TMOUT;
+ 	}
++	if (of_device_is_compatible(host->dev->of_node,
++				    "samsung,exynos7570-dw-mshc-smu"))
++		dev_info(host->dev, "on5xelte extended data timeout encoding enabled\n");
+ 
+ 	host->bus_hz /= (priv->ciu_div + 1);
+ 
+@@ -199,9 +248,7 @@
  	if (ret)
  		return ret;
  
@@ -111,7 +129,40 @@
  }
  
  /**
-@@ -640,6 +682,17 @@
+@@ -621,6 +668,32 @@
+ 	return (((drto_clks & 0x7) - 1) * 0xFFFFFF) + ((drto_clks & 0xFFFFF8));
+ }
+ 
++/* Exynos7570 uses TMOUT[10:8] as an extension field, not count bits.
++ * Use extension 1 for the base range and the documented maximum otherwise.
++ * Both the OEM and mainline extended decoders agree at these encodings.
++ * Round the base count up to eight clocks; never shorten the requested wait.
++ */
++static void dw_mci_exynos7570_set_data_timeout(struct dw_mci *host,
++					     unsigned int timeout_ns)
++{
++	u32 clk_div, tmout = 0xff;
++	u64 ticks;
++
++	clk_div = (mci_readl(host, CLKDIV) & 0xff) * 2;
++	if (!clk_div)
++		clk_div = 1;
++	ticks = DIV_ROUND_UP_ULL((u64)timeout_ns * host->bus_hz, NSEC_PER_SEC);
++	ticks = DIV_ROUND_UP_ULL(ticks, clk_div);
++
++	if (!ticks || ticks > 0xfffff8)
++		tmout |= 0xffffff00;
++	else {
++		ticks = DIV_ROUND_UP_ULL(ticks, 8) * 8;
++		tmout |= ((u32)ticks << 8) | BIT(8);
++	}
++	mci_writel(host, TMOUT, tmout);
++}
++
+ /* Common capabilities of Exynos4/Exynos5 SoC */
+ static unsigned long exynos_dwmmc_caps[4] = {
+ 	MMC_CAP_1_8V_DDR | MMC_CAP_8_BIT_DATA,
+@@ -640,6 +713,19 @@
  	.prepare_hs400_tuning	= dw_mci_exynos_prepare_hs400_tuning,
  };
  
@@ -124,12 +175,14 @@
 +	.init			= dw_mci_exynos_priv_init,
 +	.set_ios		= dw_mci_exynos_set_ios,
 +	.parse_dt		= dw_mci_exynos_parse_dt,
++	.set_data_timeout	= dw_mci_exynos7570_set_data_timeout,
++	.get_drto_clks		= dw_mci_exynos_get_drto_clks,
 +};
 +
  static const struct dw_mci_drv_data artpec_drv_data = {
  	.common_caps		= MMC_CAP_CMD23,
  	.init			= dw_mci_exynos_priv_init,
-@@ -651,6 +704,8 @@
+@@ -651,6 +737,8 @@
  };
  
  static const struct of_device_id dw_mci_exynos_match[] = {

@@ -57,3 +57,11 @@ The actual setup function is tested natively, with ASan/UBSan and on ARM64 under
 QEMU using explicit firmware/OF/MMIO mocks. Negative cases cover rejected
 firmware, bad layout and mismatched readback; source gates check error propagation.
 All full kernel builds and QEMU executions remain GitHub Actions work.
+
+## Subsequent physical outcome
+
+The FMP-only experiment enumerated the card but failed default-clock sector
+reads. A runtime clock reduction enabled three matching complete BOOT reads.
+A subsequent same-clock command contrast isolated the timeout encoding; see
+`on5xelte-emmc-timeout.md`. Neither this FMP setup nor the reduced-clock test
+establishes full-speed or write support.

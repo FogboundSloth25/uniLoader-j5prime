@@ -116,13 +116,46 @@
       "blob": "75f9d3f1723b58c1b676ede120b9379ce66e6adb",
       "sha256": "363b22a8af421a7b0e1beb929596ea276534fa34f5648de277569ad1901ef49e",
       "bytes": 24668
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "include/linux/mmc/mmc.h",
+      "status": 0,
+      "blob": "cf2bcb5da30debaddf3a95327dbe6d49da0171d6",
+      "sha256": "50a03b69f2a0c19c7c24d69d5a537fa76defdfc6a9cc7738a1c7d8751bdd5775",
+      "bytes": 17216
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "include/uapi/linux/mmc/ioctl.h",
+      "blob": "e7401ade6822b973fb97168532197428e06cea05",
+      "sha256": "9b91c50285372372b88bf6da5d58f6722802ed097ac4a2c9e605d580e57d6f39",
+      "bytes": 2355,
+      "status": 0
+    },
+    {
+      "repo": "torvalds/linux",
+      "revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+      "path": "drivers/mmc/core/core.c",
+      "blob": "677e445dc48ce84a75b8a4d15aa64d1e6710e679",
+      "sha256": "27708c33dc891e9e3233b8223b4638b3e70c6b18e0aefb94f0c69ebdbae5697f",
+      "bytes": 62155,
+      "status": 0
     }
   ],
   "board_authority": "Private stock SM-G570F boot DT, dwmmc0 and FSYS pins; board-derived files are not distributed. Exact fields checked against the retained OEM pinctrl source.",
   "limits": "Legacy SDR, one bit, max20MHz, no rail/voltage/DVFS change. OEM FMP_SECURITY selects ordinary descriptor format, then full0xf1 bypass. This is NOT hardware read-only. Userspace performs reads only, never mounts storage filesystems; updater health refusal retained.",
   "timing_translation": "OEM SDMMC_CLKSEL_TIMING(div,fine,drive,sample): SDR<3,0,2,0> -> upstream sample0 drive2 divider3; DDR required by parser but no DDR capabilities exposed.",
   "boundary": "DT/schema and generic-board QEMU are not Exynos eMMC emulation.",
-  "hypothesis": "OEM installed recovery binary selects FMP extended descriptors and0xf1 SMU bypass; pinned mainline has ordinary32-byte IDMAC but no FMP format handshake. Select DESC_OFF using exact OEM ABI before bypass. Prior0x61 permissions-only candidate failed MMC initialization; original EIO cause not yet proven.",
+  "hypothesis": "Physical contrast: legacy reads fail with generic TMOUT extension0; +100ns request produces extension1 and exact BOOT data at same clock. Use Exynos7570-only extended encoding and matching watchdog decoder; keep bus unchanged.",
   "physical_write": "No automatic deployment from CI. BOOT-only hardware iterations require recorded operator scope; non-BOOT writes remain excluded.",
-  "withdrawn_candidate": "SMU0x61 without non-secure-write did not provide usable read access on physical SM-G570F. Permission bit names alone do not establish NAND protection."
+  "withdrawn_candidate": "SMU0x61 without non-secure-write did not provide usable read access on physical SM-G570F. Permission bit names alone do not establish NAND protection.",
+  "timeout_policy": {
+    "counter": "TMOUT[10:8] extension1 for rounded-up base counter; maximum encoding beyond base",
+    "rounding": "ceil to8clocks, never below request within hardware range",
+    "watchdog": "existing Exynos extended decoder; DTO-error quirk scoped7570",
+    "boundary": "Current raw-command contrast is not new boot/default block-read acceptance; mandatory physical retest remains"
+  }
 }
