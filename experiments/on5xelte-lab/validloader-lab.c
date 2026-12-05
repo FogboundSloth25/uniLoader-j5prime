@@ -47,7 +47,7 @@ struct model {
     int last_x, last_y, hit[12][8];
     int64_t last_move_ms, combo_start_ms;
     int combo_latched;
-    char log[LINES][81], usb[80], cpu[80], ram[80], status[80];
+    char log[LINES][81], usb[80], cpu[80], ram[80], status[80], hostname[80], soc[80];
     unsigned log_at;
     FILE *events;
 };
@@ -207,14 +207,13 @@ static void render(struct model *m)
     text(28,98,1,MUTED,"SM-G570F / ON5XELTE / LINUX ARM64");
     text(28,145,2,CYAN,"%s",pages[m->page]);
     if (m->page==0) {
-        card(220,"CPU ONLINE",m->cpu,GREEN); card(342,"MEMORY",m->ram,FG);
-        card(464,"USB / SSH SERVICE",m->usb,CYAN);
-        char value[80]; snprintf(value,sizeof(value),"%d input devices / %u touch",m->ndev,m->touch_present); card(586,"INPUT DISCOVERY",value,FG);
-        card(708,"LAST EVENT",m->log_at?m->log[(m->log_at-1)%LINES]:"Waiting for physical input",AMBER);
-        text(28,854,1,MUTED,"SSH stays active while this UI runs.");
-        text(28,886,1,MUTED,"No storage, voltage or power actions.");
-        text(28,950,1,FG,"Select a page using the bottom tabs.");
-        text(28,982,1,MUTED,"Without touch: validloader-lab --page buttons");
+        card(220,"SYSTEM ON CHIP",m->soc,FG); card(342,"CPU ONLINE",m->cpu,GREEN);
+        card(464,"MEMORY",m->ram,FG); card(586,"USB / SSH SERVICE",m->usb,CYAN);
+        card(708,"HOSTNAME",m->hostname,FG);
+        char value[80]; snprintf(value,sizeof(value),"%d input devices / %u touch",m->ndev,m->touch_present); card(830,"INPUT DISCOVERY",value,FG);
+        text(28,974,1,MUTED,"LAST EVENT");
+        text(28,1008,1,AMBER,"%.79s",m->log_at?m->log[(m->log_at-1)%LINES]:"Waiting for physical input");
+        text(28,1072,1,MUTED,"SSH stays active while this UI runs.");
     } else if (m->page==1) {
         for (unsigned k=0;k<4;k++) {
             int y=220+(int)k*174; rectangle(24,y,672,152,PANEL);
@@ -271,6 +270,8 @@ static void read_line(const char *path,char *out,size_t n)
 static void refresh(struct model *m)
 {
     char buf[256]; read_line("/sys/devices/system/cpu/online",m->cpu,sizeof(m->cpu));
+    read_line("/proc/sys/kernel/hostname",m->hostname,sizeof(m->hostname));
+    read_line("/etc/validloader-soc",m->soc,sizeof(m->soc));
     FILE *f=fopen("/proc/meminfo","r"); unsigned long total=0,avail=0;
     if (f) { while(fgets(buf,sizeof(buf),f)) { sscanf(buf,"MemTotal: %lu kB",&total);sscanf(buf,"MemAvailable: %lu kB",&avail); } fclose(f); }
     snprintf(m->ram,sizeof(m->ram),"%lu MiB total / %lu MiB available",total/1024,avail/1024);

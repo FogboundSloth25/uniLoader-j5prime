@@ -1,13 +1,13 @@
 {
-  "source_commit": "a493b23a2aeeae8a42fa32d72cdb5631381073eb",
-  "artifact_id": 15919307994,
-  "Image_sha256": "3845546cc05eeaff82e99ec6f83e24f6d04305bee14d6c4e222faa13d1073453",
-  "artifact_bytes": 158011722,
-  "artifact_digest": "sha256:d010c224ce8a733c92d70133d9722be15ca7dfe89cdd03ba9e90055496492597",
+  "source_commit": "0c58f3f1a84683f47591f184c86adbc7c4b00b15",
+  "artifact_id": 15922165327,
+  "Image_sha256": "20e399107eb2e68a0015a57b13d7fff673054026d2254a09995cbcbddff57226",
+  "artifact_bytes": 171049239,
+  "artifact_digest": "sha256:3f82ca26e773938b30f43c2f29c1b648d001df8bb81d2f14b7691ab60259e61f",
   "ZIP_CRC": "PASS",
-  "run": 47487769722,
-  "partial_inventory_verified": 16137,
-  "inventory_scope": "Whole verified ZIP; eight loader/SMP/framebuffer and strict SSH/fbdev/restart gates PASS",
-  "kernel_build_run": 47487769722,
-  "kernel_build_source_commit": "a493b23a2aeeae8a42fa32d72cdb5631381073eb"
+  "run": 47494060535,
+  "inventory_entries_verified": 16158,
+  "inventory_scope": "Whole verified ZIP; touch format ARM64/sanitizers, eight loader/SMP/framebuffer, strict SSH/fbdev/restart and four phone DT gates PASS",
+  "kernel_build_run": 47494060535,
+  "kernel_build_source_commit": "0c58f3f1a84683f47591f184c86adbc7c4b00b15"
 }

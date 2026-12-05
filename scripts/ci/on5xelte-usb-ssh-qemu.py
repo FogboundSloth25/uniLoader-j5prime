@@ -75,6 +75,9 @@ def main():
                         assert time.monotonic()<deadline,r.stderr.decode(errors='replace');time.sleep(.2)
                     save(c/'authenticated.json',{'returncode':r.returncode,'stdout':r.stdout.decode(errors='replace'),'stderr':r.stderr.decode(errors='replace')});lines=r.stdout.decode().splitlines();assert len(lines)==3 and lines[0]=='SSH_AUTHENTICATED' and lines[2]=='0-3' and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',lines[1]),(r.stdout,r.stderr);boot_id=lines[1]
                     observations={'authenticated':r.stdout.decode(),'server_public_key_sha256':sha(('ssh-ed25519 '+match[1]+'\n').encode())}
+                    identity=ssh([],key,known,p,'hostname; cat /etc/hostname; cat /etc/validloader-soc')
+                    assert identity.returncode==0 and identity.stdout.splitlines()==[b'validloader-j5prime',b'validloader-j5prime',b'Samsung Exynos 7570'],(identity.stdout,identity.stderr)
+                    observations['system_identity']=identity.stdout.decode().splitlines()
                     fbdev=ssh([],key,known,p,'test -c /dev/fb0 && test -d /sys/class/graphics/fb0 && /usr/sbin/validloader-lab --probe-framebuffer')
                     assert fbdev.returncode==0 and b'FBDEV_READY ' in fbdev.stdout,(fbdev.stdout,fbdev.stderr)
                     observations['framebuffer_userspace_interface']=fbdev.stdout.decode().strip()
