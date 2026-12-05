@@ -53,6 +53,21 @@ def main():
     try:cli.call('hash',target='../../etc/passwd',offset=0,length=512);raise AssertionError('unsafe target accepted')
     except P.ProtocolError:checks.append('path injection refused')
    finally:cli.close();thread.join(4)
+   # Multi-transaction whole-image path and explicit final-sector padding.
+   cfg['max_write_bytes']=1024*1024
+   cli,thread=connect()
+   try:
+    src=t/'batch';batch=os.urandom(1024*1024+13);src.write_bytes(batch)
+    value=cli.write_image({'target':'fixture','offset':0},src,t/'batch-receipt',True)
+    padded=batch+bytes(-len(batch)%512)
+    assert value['state']=='verified' and device.read_bytes()[:len(padded)]==padded
+    assert len(value['transactions'])==2;checks.append('bounded RAM batch with explicit final-sector padding')
+   finally:cli.close();thread.join(4)
+   # Disconnect before commit must leave physical storage untouched.
+   before=device.read_bytes();cli,thread=connect()
+   cli.f.send_json({'op':'write','arguments':{'target':'fixture','offset':0,'length':1024,'sha256':P.sha(b'x'*1024),'id':'b'*32}});cli.reply()
+   cli.f.send(2,b'x'*512);cli.reply();cli.close();thread.join(4)
+   assert device.read_bytes()==before;checks.append('disconnect before commit performs zero storage writes')
    count=len(opened)
    wrong=dict(host);wrong['client_key']=str(keys/'programmer-signing.pem')
    try:connect(wrong);raise AssertionError('wrong key accepted')

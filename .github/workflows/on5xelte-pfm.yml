@@ -27,6 +27,8 @@ jobs:
           python3 tools/validloader-host/pfm-integration-test.py --arm64 --out dist/pfm/arm64
           aarch64-linux-gnu-gcc -static -Os -s -march=armv8-a -mbranch-protection=none -Wall -Wextra -Werror -Wno-misleading-indentation experiments/on5xelte-pfm/programmer.c -o dist/pfm/programmer.elf
           sha256sum dist/pfm/programmer.elf > dist/pfm/SHA256SUMS
+      - name: Pinned actual phone userspace runtime
+        run: python3 scripts/ci/on5xelte-pfm-runtime.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

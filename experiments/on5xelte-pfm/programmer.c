@@ -29,6 +29,6 @@ int main(int argc,char **argv){
  // Device RO state is owned by the authenticated daemon transaction. The
  // programmer never clears RO flags or programs eMMC permanent protection.
  unsigned char buf[65536];uint64_t done=0;
- while(done<length){size_t n=length-done>sizeof buf?sizeof buf:(size_t)(length-done);if(wr)exact(0,buf,n,0);size_t at=0;while(at<n){ssize_t k=wr?pwrite(fd,buf+at,n-at,(off_t)(off+done+at)):pread(fd,buf+at,n-at,(off_t)(off+done+at));if(k<0&&errno==EINTR)continue;if(k<=0)die("short MMC IO");at+=(size_t)k;}if(!wr)exact(1,buf,n,1);done+=n;}
+ while(done<length){size_t n=length-done>sizeof buf?sizeof buf:(size_t)(length-done);if(wr)exact(0,buf,n,0);size_t at=0;while(at<n){size_t remaining=n-at;if(remaining>sizeof(buf)-at){errno=EOVERFLOW;die("buffer bounds");}ssize_t k=wr?pwrite(fd,buf+at,remaining,(off_t)(off+done+at)):pread(fd,buf+at,remaining,(off_t)(off+done+at));if(k<0&&errno==EINTR)continue;if(k<=0||(size_t)k>remaining)die("short MMC IO");at+=(size_t)k;}if(!wr)exact(1,buf,n,1);done+=n;}
  if(wr&&fsync(fd))die("flush");if(close(fd))die("close");return 0;
 }
