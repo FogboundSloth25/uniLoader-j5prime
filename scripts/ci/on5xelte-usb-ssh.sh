@@ -56,6 +56,7 @@ for patch in usb-cmu buttons pmic-irq-fault binding-examples touch; do
  git -C "$build/linux" apply --check --whitespace=error-all "$out/kernel-input/$patch.patch"
  git -C "$build/linux" apply "$out/kernel-input/$patch.patch"
 done
+python3 scripts/ci/on5xelte-usb-touch-format-test.py --source "$build/linux/drivers/input/rmi4/rmi_f12.c" --out "$out/touch-format"
 cp "$out/kernel-input/baseline.config" "$build/linux/.config"
 cat "$out/kernel-input/requested.fragment" >> "$build/linux/.config"
 make -C "$build/linux" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig

@@ -136,3 +136,129 @@ diff --git a/Documentation/devicetree/bindings/i2c/samsung,s3c2410-i2c.yaml b/Do
                - samsung,exynos7870-i2c
                - samsung,exynos7885-i2c
                - samsung,exynos850-i2c
+
+diff --git a/drivers/input/rmi4/rmi_f12.c b/drivers/input/rmi4/rmi_f12.c
+--- a/drivers/input/rmi4/rmi_f12.c
++++ b/drivers/input/rmi4/rmi_f12.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2012-2016 Synaptics Incorporated
+  */
+ #include <linux/input.h>
++#include <linux/of.h>
+ #include <linux/input/mt.h>
+ #include <linux/rmi.h>
+ #include <linux/sizes.h>
+@@ -61,6 +62,53 @@
+ 	unsigned long irq_mask[];
+ };
+ 
++/* The on5xelte OEM config omits Z and packs seven bytes per contact.
++ * Our decoder uses the standard eight-byte object. Own Control28 explicitly;
++ * leaving the old report mask in place only makes the first contact valid.
++ */
++static int rmi_f12_set_report_format(struct rmi_function *fn,
++				     struct f12_data *f12)
++{
++	struct rmi_device *rmi_dev = fn->rmi_dev;
++	const struct rmi_register_desc_item *item;
++	u8 previous, actual, wanted = 0xff;
++	int offset, error;
++	u16 address;
++
++	if (!of_device_is_compatible(rmi_dev->xport->dev->of_node,
++				     "samsung,on5xelte-rmi4"))
++		return 0;
++
++	item = rmi_get_register_desc_item(&f12->control_reg_desc, 28);
++	if (!item || item->reg_size != 1) {
++		dev_err(&fn->dev, "F12 report-enable Control28 is not one byte\n");
++		return -EINVAL;
++	}
++	offset = rmi_register_desc_calc_reg_offset(&f12->control_reg_desc, 28);
++	if (offset < 0 || offset > U16_MAX - fn->fd.control_base_addr)
++		return -EINVAL;
++	address = fn->fd.control_base_addr + offset;
++
++	error = rmi_read(rmi_dev, address, &previous);
++	if (error)
++		return error;
++	error = rmi_write(rmi_dev, address, wanted);
++	if (error)
++		return error;
++	error = rmi_read(rmi_dev, address, &actual);
++	if (error)
++		return error;
++	if (actual != wanted) {
++		dev_err(&fn->dev, "F12 report-enable readback mismatch: %#02x\n",
++			actual);
++		return -EIO;
++	}
++	dev_info(&fn->dev,
++		 "F12 report-enable %#02x -> %#02x: eight-byte contacts\n",
++		 previous, actual);
++	return 0;
++}
++
+ static int rmi_f12_read_register_descs(struct rmi_function *fn,
+ 				       struct f12_data *f12, u16 query_addr)
+ {
+@@ -84,6 +132,12 @@
+ 				"Failed to read the %s Register Descriptor: %d\n",
+ 				descriptors[i].name, error);
+ 			return error;
++		}
++		/* Normalize after Control discovery and before reading Data sizes. */
++		if (i == 1) {
++			error = rmi_f12_set_report_format(fn, f12);
++			if (error)
++				return error;
+ 		}
+ 		query_addr += 3;
+ 	}
+@@ -342,6 +396,11 @@
+ static int rmi_f12_write_control_regs(struct rmi_function *fn)
+ {
+ 	struct f12_data *f12 = dev_get_drvdata(&fn->dev);
++	int error;
++
++	error = rmi_f12_set_report_format(fn, f12);
++	if (error)
++		return error;
+ 
+ 	if (f12->has_dribble && f12->sensor.dribble != RMI_REG_STATE_DEFAULT)
+ 		return rmi_f12_update_dribble(fn, f12);
+@@ -370,9 +429,13 @@
+ 	drv->clear_irq_bits(fn->rmi_dev, rel_mask);
+ 
+ 	ret = rmi_f12_write_control_regs(fn);
+-	if (ret)
++	if (ret) {
+ 		dev_warn(&fn->dev,
+ 			 "Failed to write F12 control registers: %d\n", ret);
++		if (of_device_is_compatible(fn->rmi_dev->xport->dev->of_node,
++					    "samsung,on5xelte-rmi4"))
++			return ret;
++	}
+ 
+ 	return 0;
+ }
+@@ -528,6 +591,19 @@
+ 		data_offset += item->reg_size;
+ 	}
+ 
++	if (of_device_is_compatible(rmi_dev->xport->dev->of_node,
++				    "samsung,on5xelte-rmi4")) {
++		if (!f12->data1 || !sensor->nbr_fingers ||
++		    f12->data1->reg_size !=
++				sensor->nbr_fingers * F12_DATA1_BYTES_PER_OBJ) {
++			dev_err(&fn->dev, "F12 Data1 size does not match eight-byte contacts\n");
++			return -EINVAL;
++		}
++		dev_info(&fn->dev, "F12 Data1: %u bytes, %u contacts, max=%u,%u\n",
++			 f12->data1->reg_size, sensor->nbr_fingers,
++			 sensor->max_x, sensor->max_y);
++	}
++
+ 	/* allocate the in-kernel tracking buffers */
+ 	sensor->tracking_pos = devm_kzalloc_objs(&fn->dev,
+ 						 *sensor->tracking_pos,

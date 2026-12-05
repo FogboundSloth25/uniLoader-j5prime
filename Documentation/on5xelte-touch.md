@@ -19,3 +19,9 @@ Before any device trial: exact-source patch applicability; each requested Kconfi
 The cheapest hardware falsifier is normal driver probe and its actual input/IRQ surfaces. Require successful paged transport/PDT/F01, input function bind, sane capability bounds and ATTN delivery; a registered I2C client alone is not a pass. Then physically test corners/center, drag, two contacts with independent lifts, idle without phantom touches and operation after closing/reopening the UI. Keep raw evidence private and do not classify fixtures as physical acceptance.
 
 Deploy only the touch stage (volume+USB+touch), BOOT partition only, after notification and fresh device/rollback guards. Retain the physically accepted a493b23 UI/USB image. Actual hardware qualification is pending until recorded separately.
+
+## F12 multi-contact format correction
+
+The first physical touch build bound F01/F12 and delivered working single-finger UI events, but the operator confirmed broken multitouch. Four out-of-range second-contact coordinates were captured without SYN_DROPPED. The OEM header disables REPORT_2D_Z outside factory builds and programs Control28=0xdf (seven-byte contacts), whereas the upstream parser uses eight-byte objects.
+
+The board-specific correction discovers Control28 through its descriptor, requires a one-byte control, sets0xff and verifies readback before parsing the Data descriptor. It reapplies the normal input format in the function config path after resets. It requires Data1 size=contact_count×8 and logs the actual format/ranges. Generic RMI devices are untouched. This configures normal input reporting, not a firmware update or factory calibration. Hardware verification must demonstrate multiple independent contacts, sane coordinates and lifts; single-finger success alone remains partial acceptance.

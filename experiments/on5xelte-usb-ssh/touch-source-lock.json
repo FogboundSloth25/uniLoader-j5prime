@@ -50,5 +50,14 @@
     "cold-start power ownership",
     "suspend/resume",
     "touch events before device trial"
-  ]
+  ],
+  "F12_format_correction": {
+    "primary_source": "OEM synaptics_td4x00 REPORT_2D_Z conditional + RPT_DEFAULT/Control28; exact upstream eight-byte parser",
+    "kernel_source_path": "drivers/input/rmi4/rmi_f12.c",
+    "kernel_revision": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+    "kernel_source_sha256": "0be872815bafaa8efed2b4d747cde0bd34e82f3cbdd2cbe4d1c5de54e0963058",
+    "symptom": "single contact PASS, operator multitouch FAIL; second-slot out-of-range coordinates without lost events",
+    "change": "descriptor-discovered Control28=0xff, checked readback, normalized before Data descriptor and after reset/config, strict Data1 count*8 guard",
+    "physical_acceptance": "pending corrected image"
+  }
 }
