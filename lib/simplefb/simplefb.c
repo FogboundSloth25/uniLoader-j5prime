@@ -18,6 +18,7 @@
 
 struct video_info *fb_info;
 
+
 static void clean_fbmem(void *fb, int width, int height, int stride)
 {
 	memset(fb, 0x0, (width * height * stride));
@@ -215,15 +216,14 @@ static int simplefb_probe(void *data)
 {
 	fb_info = data;
 
-	clean_fbmem((char*)fb_info->address, fb_info->width, fb_info->height,
-		 fb_info->stride);
-
 	fb_info->scale_f = get_font_scale_factor();
 
 #ifdef CONFIG_CENTERED_SPLASH
 	return validloader_splash_render(0, centered_pixel,
 					fb_info->width, fb_info->height);
 #else
+	clean_fbmem((char*)fb_info->address, fb_info->width, fb_info->height,
+		 fb_info->stride);
 	console_register(&simplefb_console);
 	printk(KERN_INFO, "simplefb: ready (%dx%d)\n",
 	       fb_info->width, fb_info->height);

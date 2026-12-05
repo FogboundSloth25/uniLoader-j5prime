@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Requires the independently qualified volume-keys.dtsi ALIVE provider. */
+&pinctrl_alive {
+    key_home: key-home-pins {
+        samsung,pins = "gpa0-4";
+        samsung,pin-function = <15>;
+        samsung,pin-pud = <3>;
+        samsung,pin-drv = <0>;
+    };
+};
+&{/gpio-keys} {
+    pinctrl-0 = <&key_volup &key_voldown &key_home>;
+    key-home {
+        label = "Home";
+        linux,code = <KEY_HOMEPAGE>;
+        gpios = <&gpa0 4 GPIO_ACTIVE_LOW>;
+        debounce-interval = <10>;
+    };
+};

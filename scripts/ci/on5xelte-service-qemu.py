@@ -100,7 +100,7 @@ def main():
  # New loader profile is explicit; old baseline artifacts remain untouched.
  loaderbase=out/'service-loader-base';(loaderbase/'qemu').mkdir(parents=True)
  for target,source in [(loaderbase/'loader.config',out/'baseline-loader.config'),(loaderbase/'qemu/loader.config',out/'baseline-qemu-loader.config')]:
-  text=source.read_text();text=re.sub(r'^(?:CONFIG_SIMPLE_FB=.*|# CONFIG_SIMPLE_FB is not set)$','CONFIG_SIMPLE_FB=y',text,flags=re.M);text+='\nCONFIG_CENTERED_SPLASH=y\n';target.write_text(text)
+  text=source.read_text();text=re.sub(r'^(?:CONFIG_SIMPLE_FB=.*|# CONFIG_SIMPLE_FB is not set)$','CONFIG_SIMPLE_FB=y',text,flags=re.M);text=re.sub(r'^CONFIG_ARM64_HANDOFF_TRACE=y$', '# CONFIG_ARM64_HANDOFF_TRACE is not set', text, flags=re.M);text+='\nCONFIG_CENTERED_SPLASH=y\n';target.write_text(text)
  # Reuse strict established SSH/negative controls and phone DT validations.
  (out/'qemu/quad').mkdir();shutil.copyfile(base/'qemu/quad/fixture.dts',out/'qemu/quad/fixture.dts')
  phone=out/'phone-smp4';phone.mkdir();dts=bootargs((base/'phone-smp4/on5xelte-smoke.dts').read_text(),'console=null rdinit=/verbose-init maxcpus=4 loglevel=4 clk_ignore_unused pd_ignore_unused panic=0')
@@ -117,7 +117,7 @@ def main():
  original=(out/'kernel-input/original-initramfs.cpio.gz').read_bytes()
  ramdisk,proof=service_ramdisk(original,out/'apk',out/'lab',out/'service-native');(out/'kernel-input/service-initramfs.cpio.gz').write_bytes(ramdisk);save(out/'service-rootfs.json',proof)
  # The actual phone payload contains no test kernels, synthetic boot state or test keys.
- phone=out/'phone-service';phone.mkdir();dt=bootargs((out/'phone-usb-ssh-storage/on5xelte-smoke.dts').read_text(),'console=null rdinit=/service-init maxcpus=4 loglevel=4 clk_ignore_unused pd_ignore_unused panic=0');(phone/'on5xelte-service.dts').write_text(dt)
+ phone=out/'phone-service';phone.mkdir();dt=bootargs((out/'phone-usb-ssh-storage/on5xelte-smoke.dts').read_text(),'console=null rdinit=/service-init maxcpus=4 loglevel=4 clk_ignore_unused pd_ignore_unused panic=0');dt+='\n'+(ROOT/'experiments/on5xelte-usb-ssh/power-key.dtsi').read_text()+'\n'+(E/'home-key.dtsi').read_text();(phone/'on5xelte-service.dts').write_text(dt)
  pre=subprocess.check_output(['aarch64-linux-gnu-gcc','-E','-P','-x','assembler-with-cpp','-nostdinc','-undef','-D__DTS__','-I'+str(linux/'include'),str(phone/'on5xelte-service.dts')]);(phone/'preprocessed.dts').write_bytes(pre)
  run(['dtc','-I','dts','-O','dtb','-o',str(phone/'on5xelte-service.dtb'),str(phone/'preprocessed.dts')])
  v=subprocess.run(['dt-validate','-s',str(linux/'Documentation/devicetree/bindings/processed-schema.json'),str(phone/'on5xelte-service.dtb')],capture_output=True,text=True);(phone/'schema-check.txt').write_text(v.stdout+v.stderr);assert v.returncode==0 and not v.stdout.strip() and not v.stderr.strip()

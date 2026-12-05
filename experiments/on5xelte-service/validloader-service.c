@@ -40,6 +40,8 @@ struct state {
 struct input { int fd, dropped; char path[64]; unsigned long keys[BIT_WORDS(KEY_MAX)]; };
 static uint32_t canvas[WIDTH * HEIGHT];
 static volatile sig_atomic_t stopped;
+static int64_t service_started, first_menu_ready = -1;
+static unsigned discovered_keys;
 static void stop(int signal) { (void)signal; stopped = 1; }
 static int64_t milliseconds(void)
 {
@@ -159,6 +161,8 @@ static void discover(struct state *s, struct input inputs[], int *count)
         snprintf(input.path, sizeof(input.path), "%s", g.gl_pathv[n]);
         if (snapshot(s, &input)) { close(input.fd); continue; }
         inputs[(*count)++] = input;
+        for (unsigned k = 0; k < 4; k++)
+            if (has_bit(input.keys, key_code[k])) { discovered_keys |= 1U << k; s->dirty = 1; }
     }
     globfree(&g);
 }
@@ -183,6 +187,8 @@ static void publish(const struct state *s, pid_t child)
     fprintf(f, "state=%s\nselection=%s\nlab_pid=%ld\nreason=%s\n",
             s->screen == SPLASH ? "splash" : s->screen == LAB ? "diagnostics" : "menu",
             s->selected == 0 ? "Normal" : s->selected == 1 ? "Flash" : "PFM", (long)child, s->reason);
+    fprintf(f, "service_started_ms=%lld\nfirst_menu_ready_ms=%lld\ninput_capabilities_mask=0x%x\n",
+            (long long)service_started, (long long)first_menu_ready, discovered_keys);
     if (fclose(f)) { unlink(temporary); return; }
     rename(temporary, "/run/validloader/service-status");
 }
@@ -256,11 +262,14 @@ int main(int argc, char **argv)
     struct input inputs[MAX_INPUTS]={0}; int count=0; pid_t child=0;
     struct state s={.screen=SPLASH,.dirty=1};
     FILE *events=fopen("/run/validloader/service-events.log", "a");
-    int64_t started=milliseconds(), scanned=0;
+    service_started=milliseconds();
+    int64_t scanned=-250;
     while (!stopped) {
         int64_t now=milliseconds();
         if (now-scanned>=250) { discover(&s,inputs,&count);scanned=now; }
-        if (s.screen==SPLASH && now-started>=1500) open_menu(&s,"No verified Nura boot target configured");
+        /* Discover and snapshot held keys first; no cosmetic fixed boot delay.
+         * Until a verified OS target exists, the correct fallback is the menu. */
+        if (s.screen==SPLASH) open_menu(&s,"No verified Nura boot target configured");
         if (child>0) {
             int status;pid_t ended=waitpid(child,&status,WNOHANG);
             if(ended==child) { child=0;open_menu(&s,"Diagnostics closed; choose a boot mode"); }
@@ -274,10 +283,11 @@ int main(int argc, char **argv)
                     dst[x]=((c>>16)&255)<<v.red.offset|((c>>8)&255)<<v.green.offset|(c&255)<<v.blue.offset|(v.transp.length?255U<<v.transp.offset:0);
                 }
             }
+            if (s.screen == MENU && first_menu_ready < 0) first_menu_ready = milliseconds();
             publish(&s,child);s.dirty=0;
         }
         struct pollfd p[MAX_INPUTS];for(int n=0;n<count;n++)p[n]=(struct pollfd){inputs[n].fd,POLLIN,0};
-        int rc=poll(p,(nfds_t)count,50);if(rc<0 && errno!=EINTR)break;
+        int rc=poll(p,(nfds_t)count,16);if(rc<0 && errno!=EINTR)break;
         for(int n=0;n<count;n++)if(p[n].revents) {
             struct input_event e[16];ssize_t bytes=read(inputs[n].fd,e,sizeof(e));
             if(bytes<0 && (errno==EAGAIN || errno==EINTR))continue;

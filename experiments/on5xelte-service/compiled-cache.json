@@ -1,9 +1,9 @@
 {
-  "source_commit": "f6f17acb12dbcb9fc716e9ec5c62ea07c898c813",
-  "run": 47550277320,
-  "artifact_id": 15945143038,
-  "artifact_bytes": 142206141,
-  "artifact_digest": "sha256:38334a4c48bed26e619fd6e151e52cab5639f1e50fa5cfce3961f15a5ded2ffe",
+  "source_commit": "59e15f8cf65108a17207f077e036aca9511760d5",
+  "run": 47552037448,
+  "artifact_id": 15946386303,
+  "artifact_bytes": 162113219,
+  "artifact_digest": "sha256:53e3aa452fff0219ed364337ef2515e30b54fbdb21c2072b9743cd17e460500e",
   "completed": [
     "fresh Linux Image compile",
     "native and ARM64 renderer and input self-tests",
@@ -13,9 +13,9 @@
     "CPU3 off/on observed; output record interleaved"
   ],
   "remaining": [
-    "actual-loader centered pixels before UI",
-    "tty0 must not paint",
-    "kexec_file second kernel and four CPU acceptance"
+    "changed native userspace/render/input callback tests",
+    "final Home+Power DT schema and semantic gates",
+    "actual quiet loader splash/hotplug/second-kernel gates"
   ],
   "failure": "Info-level CPU3 printk interleaved HOTPLUG_RESTORED prefix and value; observer did not accept it. No physical phone action."
 }
