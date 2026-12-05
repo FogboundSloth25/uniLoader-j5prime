@@ -129,7 +129,7 @@
  }
  
  /**
-@@ -621,6 +668,32 @@
+@@ -621,6 +668,55 @@
  	return (((drto_clks & 0x7) - 1) * 0xFFFFFF) + ((drto_clks & 0xFFFFF8));
  }
  
@@ -159,10 +159,33 @@
 +	mci_writel(host, TMOUT, tmout);
 +}
 +
++/* The generic software watchdog also covers the entire DMA transfer,
++ * while TMOUT bounds card/data inactivity. Keep that hardware timer intact
++ * and add the necessary wire clocks to the7570 watchdog only. SDR framing
++ * is a conservative bound for DDR as well; do not shorten the card's wait.
++ */
++static u32 dw_mci_exynos7570_get_drto_clks(struct dw_mci *host)
++{
++	struct mmc_data *data = host->data;
++	u64 clocks = dw_mci_exynos_get_drto_clks(host);
++	u32 width = 1;
++
++	if (data) {
++		if (host->mmc->ios.bus_width == MMC_BUS_WIDTH_8)
++			width = 8;
++		else if (host->mmc->ios.bus_width == MMC_BUS_WIDTH_4)
++			width = 4;
++		/* Per block: payload, 16 CRC clocks, start and end clocks. */
++		clocks += (DIV_ROUND_UP_ULL((u64)data->blksz * 8, width) +
++			   18) * data->blocks;
++	}
++	return clocks > 0xffffffffULL ? 0xffffffffU : (u32)clocks;
++}
++
  /* Common capabilities of Exynos4/Exynos5 SoC */
  static unsigned long exynos_dwmmc_caps[4] = {
  	MMC_CAP_1_8V_DDR | MMC_CAP_8_BIT_DATA,
-@@ -640,6 +713,19 @@
+@@ -640,6 +736,19 @@
  	.prepare_hs400_tuning	= dw_mci_exynos_prepare_hs400_tuning,
  };
  
@@ -176,13 +199,13 @@
 +	.set_ios		= dw_mci_exynos_set_ios,
 +	.parse_dt		= dw_mci_exynos_parse_dt,
 +	.set_data_timeout	= dw_mci_exynos7570_set_data_timeout,
-+	.get_drto_clks		= dw_mci_exynos_get_drto_clks,
++	.get_drto_clks		= dw_mci_exynos7570_get_drto_clks,
 +};
 +
  static const struct dw_mci_drv_data artpec_drv_data = {
  	.common_caps		= MMC_CAP_CMD23,
  	.init			= dw_mci_exynos_priv_init,
-@@ -651,6 +737,8 @@
+@@ -651,6 +760,8 @@
  };
  
  static const struct of_device_id dw_mci_exynos_match[] = {

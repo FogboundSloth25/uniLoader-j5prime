@@ -36,7 +36,8 @@ def check(dtb,source):
  if 'dw_mci_exynos7570_set_data_timeout(' in text:
   expected|={'set_data_timeout','get_drto_clks'}
   assert re.search(r'\.set_data_timeout\s*=\s*dw_mci_exynos7570_set_data_timeout',m[1])
-  assert re.search(r'\.get_drto_clks\s*=\s*dw_mci_exynos_get_drto_clks',m[1])
+  getter='dw_mci_exynos7570_get_drto_clks' if 'static u32 dw_mci_exynos7570_get_drto_clks(' in text else 'dw_mci_exynos_get_drto_clks'
+  assert re.search(r'\.get_drto_clks\s*=\s*'+getter,m[1])
  assert set(re.findall(r'\.(\w+)\s*=',m[1]))==expected
  assert '.common_caps\t\t= MMC_CAP_CMD23' in m[1]
  start=text.index('static int dw_mci_exynos_config_smu(');stop=text.index('\n}',start);body=text[start:stop]

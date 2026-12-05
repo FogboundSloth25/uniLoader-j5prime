@@ -155,7 +155,8 @@
   "timeout_policy": {
     "counter": "TMOUT[10:8] extension1 for rounded-up base counter; maximum encoding beyond base",
     "rounding": "ceil to8clocks, never below request within hardware range",
-    "watchdog": "existing Exynos extended decoder; DTO-error quirk scoped7570",
+    "watchdog": "Exynos7570-only decoded card timeout plus full payload/framing wire-clock allowance; existing other Exynos paths unchanged",
     "boundary": "Current raw-command contrast is not new boot/default block-read acceptance; mandatory physical retest remains"
-  }
+  },
+  "new_fault": "Large-block read on oldeaf produced software state2 watchdog warnings despite ddexit0; measurement rejected. Original commonwatchdog150ms cannot cover512KiB one-bit wiretime; timer-onlyf5c62f9 not deployed."
 }

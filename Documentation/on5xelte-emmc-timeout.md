@@ -31,9 +31,10 @@ The worn-card automatic updater refusal remains in force.
 Only the Exynos7570 compatible selects the new encoder. It uses extension one
 for the base counter range, rounds upward to eight clocks, and saturates to the
 existing maximum encoding outside that range. The OEM and mainline extended
-decoders agree for the two selected encodings. The existing Exynos extended
-getter provides the watchdog duration, and the existing extended-timeout error
-quirk handles the controller's missing DTO on data errors.
+decoders agree for the two selected encodings. The existing Exynos extended decoder provides the card-wait component.
+A 7570-only wrapper adds the payload/framing wire clocks for the whole transfer
+to the software watchdog; this does not relax the hardware inactivity timer.
+The existing extended-timeout error quirk handles missing DTO after data errors.
 
 Other Exynos and ARTPEC8 callback selections remain unchanged. Bus width,
 frequency ceiling, pinctrl, voltage and FMP policy are unchanged in this step.
@@ -45,6 +46,15 @@ mocks. An independent arithmetic oracle checks rounding, base/max encodings,
 zero/divider boundaries, saturation and the clock-dependent regression. Native,
 ASan/UBSan and ARM64 Cortex-A53 QEMU-user checks run in CI, before Image build.
 All previous binding, actual-loader, authentication, touch and SMU gates remain.
+
+A later large-block read on the old kernel returned success after retrying
+software watchdog timeouts. That throughput result was rejected. The common
+watchdog can expire before the minimum wire time of a large one-bit transfer;
+the timer-only candidate was therefore held before any device write. The
+fixture now also executes the actual common watchdog-arm function and proves
+that its 7570 deadline includes the card wait and the complete framed payload.
+The mandatory physical check includes large direct reads and rejects new MMC
+warnings even if the block layer eventually reports success.
 
 A new physical boot must enumerate named BOOT at the default clock and pass
 three full direct/buffered/direct reads with identical hashes and no new MMC
