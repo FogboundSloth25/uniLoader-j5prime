@@ -1,0 +1,15 @@
+# Quiet service kernel; hardware drivers remain the accepted e5faec8 inputs.
+# CONFIG_ON5XELTE_EARLYCON is not set
+# CONFIG_FRAMEBUFFER_CONSOLE is not set
+# CONFIG_LOGO is not set
+# CONFIG_LOGO_LINUX_CLUT224 is not set
+CONFIG_FB_SIMPLE=y
+CONFIG_FB_DEVICE=y
+CONFIG_HOTPLUG_CPU=y
+CONFIG_KEXEC_FILE=y
+# CONFIG_KEXEC_SIG is not set
+# Own DTB support via legacy kexec is a separate qualification, not implied here.
+CONFIG_USB_CONFIGFS_F_FS=y
+CONFIG_EXT4_FS=y
+# No new frequency, rail, suspend or CPU-idle policy.
+CONFIG_LOCALVERSION="-on5xelte-service"

@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+umask 077
+mkdir -p /dev /proc /sys /run /tmp
+mount -t devtmpfs devtmpfs /dev || exit 1
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts || exit 1
+mount -t proc proc /proc || exit 1
+mount -t sysfs sysfs /sys || exit 1
+mount -t tmpfs -o mode=0755 tmpfs /run || exit 1
+mount -t tmpfs -o mode=1777 tmpfs /tmp || exit 1
+mkdir -p /run/validloader /run/validloader-lab
+chmod 700 /run/validloader /run/validloader-lab
+# No framebuffer console: boot logs remain in RAM, never over the splash.
+exec </dev/null >/run/validloader/init.log 2>&1
+cat /etc/validloader-hostname >/etc/hostname || exit 1
+hostname -F /etc/hostname || exit 1
+# Prototype has no storage writer. Keep all exposed card nodes read-only.
+for node in /dev/mmcblk0 /dev/mmcblk0p*; do
+    [ ! -b "$node" ] || blockdev --setro "$node" || exit 1
+done
+printf 'SERVICE_INIT_REACHED\n'
+uname -a
+printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online
+# Existing independently supervised key-only USB SSH remains reachable.
+/usr/sbin/validloader-supervise usb /usr/sbin/validloader-usb-ssh >/run/validloader/usb.log 2>&1 &
+# Reuse the lab supervisor slot; this process owns the screen and opens lab on request.
+/usr/sbin/validloader-supervise lab /usr/sbin/validloader-service >/run/validloader/service.log 2>&1 &
+while :; do wait; sleep 1; done

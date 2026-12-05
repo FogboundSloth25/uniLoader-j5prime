@@ -5,6 +5,15 @@ menu "Libraries"
 		help
 		  Say Y if you want to have Framebuffer output.
 
+	config CENTERED_SPLASH
+		bool "Centered validloader splash instead of framebuffer logs"
+		depends on SIMPLE_FB
+		default n
+		help
+		  Paint only centered validloader text and do not register the
+		  framebuffer as a printk console. The kernel must independently
+		  disable its early framebuffer console and fbcon takeover.
+
 	config EARLYCON
 		bool "Support for UART early console"
 		default n

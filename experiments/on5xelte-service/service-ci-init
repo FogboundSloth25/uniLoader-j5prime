@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Generic-board CI observer only; never the phone entrypoint.
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+printf 'FIRST_UUID='; cat /proc/sys/kernel/random/boot_id
+printf 'FIRST_CPU_ONLINE='; cat /sys/devices/system/cpu/online
+echo 0 >/sys/devices/system/cpu/cpu3/online
+[ "$(cat /sys/devices/system/cpu/online)" = 0-2 ] || { echo SERVICE_CI_FAIL_OFFLINE; exit 1; }
+echo 1 >/sys/devices/system/cpu/cpu3/online
+printf 'HOTPLUG_RESTORED='; cat /sys/devices/system/cpu/online
+echo SERVICE_CI_FIRST_READY
+read -r answer
+[ "$answer" = GO ] || exit 1
+printf 'THIS MUST NOT REPLACE THE SPLASH\n' >/dev/tty0
+echo SERVICE_CI_AFTER_TTY
+read -r answer
+[ "$answer" = KEXEC ] || exit 1
+/usr/sbin/validloader-kexec --inspect /ci-Image /ci-second-initramfs.cpio.gz
+/usr/sbin/validloader-kexec --load /ci-Image /ci-second-initramfs.cpio.gz 'console=ttyAMA0,115200 rdinit=/service-second-init maxcpus=4 loglevel=8 ignore_loglevel clk_ignore_unused pd_ignore_unused panic=0'
+/usr/sbin/validloader-kexec --execute
+echo SERVICE_CI_FAIL_KEXEC_RETURNED
+exit 1

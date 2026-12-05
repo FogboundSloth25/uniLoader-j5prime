@@ -12,6 +12,9 @@
 #include <lib/debug.h>
 #include <lib/video/font.h>
 #include <lib/simplefb.h>
+#ifdef CONFIG_CENTERED_SPLASH
+#include <lib/video/centered-splash.h>
+#endif
 
 struct video_info *fb_info;
 
@@ -172,6 +175,7 @@ void __simplefb_raw_print(const char *text, int text_x, int text_y,
 	last_y = current_y;
 }
 
+#ifndef CONFIG_CENTERED_SPLASH
 static const color level_color[] = {
 	[KERN_EMERG]	= {255,   0,   0, 255},
 	[KERN_ALERT]	= {255, 165,   0, 255},
@@ -198,6 +202,15 @@ static const struct console simplefb_console = {
 	.write = simplefb_console_write,
 };
 
+#else
+static void centered_pixel(void *unused, int x, int y, uint32_t value)
+{
+	(void)unused;
+	color c = {value >> 16, value >> 8, value, value >> 24};
+	draw_pixel(fb_info->address, x, y, fb_info->width, fb_info->stride, c);
+}
+#endif
+
 static int simplefb_probe(void *data)
 {
 	fb_info = data;
@@ -207,9 +220,14 @@ static int simplefb_probe(void *data)
 
 	fb_info->scale_f = get_font_scale_factor();
 
+#ifdef CONFIG_CENTERED_SPLASH
+	return validloader_splash_render(0, centered_pixel,
+					fb_info->width, fb_info->height);
+#else
 	console_register(&simplefb_console);
 	printk(KERN_INFO, "simplefb: ready (%dx%d)\n",
 	       fb_info->width, fb_info->height);
+#endif
 
 	return 0;
 }

@@ -25,7 +25,22 @@ void uart_puts(const char *s)
 }
 #endif
 
+#ifdef CONFIG_CENTERED_SPLASH
+/* Explicit RAM surface for the service CI fixture, not Samsung hardware. */
+static struct video_info service_fb = {
+	.format = FB_FORMAT_ARGB8888, .width = 720, .height = 1280,
+	.stride = 4, .address = (void *)0x67000000,
+};
+static const struct device service_devices[] = {
+	{ "simplefb", &service_fb, "service-ci-ram-fb" },
+};
+#endif
+
 struct board_data board_ops = {
 	.name = "qemu-virt",
-	.quirks = 0
+	.quirks = 0,
+#ifdef CONFIG_CENTERED_SPLASH
+	.devices = service_devices,
+	.num_devices = sizeof(service_devices) / sizeof(service_devices[0]),
+#endif
 };
