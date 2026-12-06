@@ -13,6 +13,7 @@ runtime=/opt/validloader-pfm
 export PYTHONHOME="$runtime/usr"
 export LD_LIBRARY_PATH="$runtime/usr/lib:$runtime/lib"
 export PYTHONDONTWRITEBYTECODE=1
+export PYTHONUNBUFFERED=1
 export PYTHONPATH=/usr/lib/validloader-pfm
 pid=
 g=/sys/kernel/config/usb_gadget/validloader
@@ -32,12 +33,17 @@ cleanup() {
         umount /dev/ffs-pfm || echo 'PFM unmount failed' >>"$state/mode.log"
     fi
     [ ! -d "$g/functions/ffs.pfm" ] || rmdir "$g/functions/ffs.pfm" || echo 'PFM function removal failed' >>"$state/mode.log"
+    [ ! -L "$g/configs/c.1/ecm.pfm" ] || rm "$g/configs/c.1/ecm.pfm"
+    [ ! -d "$g/functions/ecm.pfm" ] || rmdir "$g/functions/ecm.pfm" || echo 'PFM ECM removal failed' >>"$state/mode.log"
     rm -f /run/validloader/pfm-active
     rmdir /run/validloader/pfm-mode.lock
     printf 'PFM cleanup end; SSH supervisor released\n' >>"$state/mode.log"
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
+transport=$("$runtime/lib/ld-musl-aarch64.so.1" --library-path "$LD_LIBRARY_PATH" "$runtime/usr/bin/python3" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("transport","bulk"))' "$config")
+case "$transport" in bulk|usb-ecm) :;; *) echo 'Unknown PFM transport'; exit 1;; esac
+
 # Install cleanup before any fallible discovery following lock acquisition.
 udc=$(/usr/sbin/validloader-find-udc)
 printf 'PFM entering UDC=%s\n' "$udc" >>"$state/mode.log"
@@ -62,6 +68,32 @@ printf 'validloader\n' >"$g/strings/0x409/manufacturer"
 printf 'validloader PFM\n' >"$g/strings/0x409/product"
 printf 'validloader-pfm-v1\n' >"$g/strings/0x409/serialnumber"
 printf 'PFM authenticated bulk\n' >"$g/configs/c.1/strings/0x409/configuration"
+if [ "$transport" = usb-ecm ]; then
+    # PFM owns this function; Dropbear remains stopped and storage still needs
+    # pinned TLS, client proof and the independently signed programmer.
+    printf '0xc0\n' >"$g/configs/c.1/bmAttributes"
+    printf '100\n' >"$g/configs/c.1/MaxPower"
+    printf 'PFM authenticated USB ECM\n' >"$g/configs/c.1/strings/0x409/configuration"
+    mkdir -p "$g/functions/ecm.pfm"
+    printf '02:76:6c:64:00:01\n' >"$g/functions/ecm.pfm/dev_addr"
+    printf '02:76:6c:64:00:02\n' >"$g/functions/ecm.pfm/host_addr"
+    printf 'vldusb%%d\n' >"$g/functions/ecm.pfm/ifname"
+    ln -s "$g/functions/ecm.pfm" "$g/configs/c.1/ecm.pfm"
+    printf '%s\n' "$udc" >"$g/UDC"
+    [ "$(cat "$g/functions/ecm.pfm/ifname")" = vldusb0 ] || exit 1
+    ip addr add 172.31.57.2/30 dev vldusb0
+    ip link set vldusb0 up
+    rm -f "$state/network-ready"
+    "$runtime/lib/ld-musl-aarch64.so.1" --library-path "$LD_LIBRARY_PATH" "$runtime/usr/bin/python3" /usr/lib/validloader-pfm/pfm_server.py --config "$config" --transport usb-ecm >"$state/server.log" 2>&1 &
+    pid=$!
+    i=0
+    while [ ! -e "$state/network-ready" ]; do
+        kill -0 "$pid";i=$((i+1));[ "$i" -lt 100 ] || exit 1;sleep .1
+    done
+    printf 'PFM ready transport=usb-ecm SSH=stopped\n'
+    wait "$pid"
+    exit 0
+fi
 mkdir -p "$g/functions/ffs.pfm" /dev/ffs-pfm
 mount -t functionfs pfm /dev/ffs-pfm
 ln -s "$g/functions/ffs.pfm" "$g/configs/c.1/ffs.pfm"

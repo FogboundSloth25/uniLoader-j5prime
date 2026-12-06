@@ -6,6 +6,7 @@ on:
     paths:
       - "tools/validloader-host/**"
       - "experiments/on5xelte-pfm/**"
+      - "experiments/on5xelte-usb-ssh/validloader-supervise"
       - ".github/workflows/on5xelte-pfm.yml"
 permissions:
   contents: read
@@ -21,6 +22,9 @@ jobs:
           mkdir -p dist/pfm
           python3 tools/validloader-host/pfm-self-test.py > dist/pfm/auth.json
           python3 tools/validloader-host/pfm-tls-self-test.py > dist/pfm/tls.json
+          python3 tools/validloader-host/pfm-usb-self-test.py > dist/pfm/usb-lifecycle.json
+          python3 tools/validloader-host/pfm-network-self-test.py > dist/pfm/usb-network.json
+          python3 tools/validloader-host/pfm-supervisor-self-test.py > dist/pfm/supervisor.json
           python3 tools/validloader-host/pfm-integration-test.py --out dist/pfm/native
       - name: Actual signed ARM64 programmer over TLS with real file IO
         run: |

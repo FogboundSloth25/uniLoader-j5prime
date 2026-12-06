@@ -17,17 +17,30 @@ class HostUSB:
         bus=int((p/'busnum').read_text());address=int((p/'devnum').read_text())
         node=Path(f'/dev/bus/usb/{bus:03d}/{address:03d}')
         if not os.access(node,os.R_OK|os.W_OK):raise PermissionError('No read/write access to '+str(node)+'. Install the narrowly matched 70-validloader-pfm.rules, then apply udev change to the selected device; cable reconnection is not required.')
-        self.device=usb.core.find(bus=bus,address=address);self.util=usb.util
+        self.device=usb.core.find(bus=bus,address=address);self.util=usb.util;self.claimed=False
         if self.device is None:raise ProtocolError('Selected USB device disappeared')
-        product=usb.util.get_string(self.device,self.device.iProduct)
-        if product!='validloader PFM':raise ProtocolError('Selected USB device is not PFM')
-        matches=[i for c in self.device for i in c if (i.bInterfaceClass,i.bInterfaceSubClass,i.bInterfaceProtocol)==INTERFACE]
-        if len(matches)!=1:raise ProtocolError('Expected one PFM USB interface')
-        interface=matches[0];self.number=interface.bInterfaceNumber
-        usb.util.claim_interface(self.device,self.number)
-        self.device.ctrl_transfer(0x41,0x56,1,self.number,b"",timeout=2000)
-        self.input=next(e for e in interface if e.bEndpointAddress&128)
-        self.output=next(e for e in interface if not e.bEndpointAddress&128)
+        try:
+            product=usb.util.get_string(self.device,self.device.iProduct)
+            if product!='validloader PFM':raise ProtocolError('Selected USB device is not PFM')
+            matches=[i for c in self.device for i in c if (i.bInterfaceClass,i.bInterfaceSubClass,i.bInterfaceProtocol)==INTERFACE]
+            if len(matches)!=1:raise ProtocolError('Expected one PFM USB interface')
+            interface=matches[0];self.number=interface.bInterfaceNumber
+            endpoints=list(interface)
+            inputs=[e for e in endpoints if e.bEndpointAddress&128]
+            outputs=[e for e in endpoints if not e.bEndpointAddress&128]
+            if len(inputs)!=1 or len(outputs)!=1:raise ProtocolError('Expected one USB bulk endpoint in each direction')
+            self.input=inputs[0];self.output=outputs[0]
+            if any(e.bmAttributes&3!=2 for e in endpoints):raise ProtocolError('PFM endpoints must use bulk transfers')
+            usb.util.claim_interface(self.device,self.number);self.claimed=True
+            # FunctionFS SET_INTERFACE disables/re-enables both endpoints,
+            # cancelling old requests and resetting data toggles before START.
+            # FIFO_FLUSH is a no-op on UDCs without a fifo_flush operation.
+            self.device.set_interface_altsetting(interface=self.number,alternate_setting=interface.bAlternateSetting)
+            self.device.ctrl_transfer(0x41,0x56,1,self.number,b"",timeout=2000)
+        except BaseException:
+            try:self.close()
+            except OSError:pass
+            raise
     def read(self,size,timeout):return bytes(self.input.read(size,timeout=max(1,int(timeout*1000))))
     def write_all(self,data,timeout):
         end=time.monotonic()+timeout
@@ -36,7 +49,12 @@ class HostUSB:
             n=self.output.write(part,timeout=max(1,int((end-time.monotonic())*1000)))
             if n!=len(part):raise ProtocolError('Short USB write; session closed')
     def close(self):
-        self.util.release_interface(self.device,self.number);self.util.dispose_resources(self.device)
+        device=self.device
+        if device is None:return
+        self.device=None
+        try:
+            if self.claimed:self.util.release_interface(device,self.number)
+        finally:self.util.dispose_resources(device)
 class FunctionFS:
     def __init__(self,mountpoint):
         self.root=Path(mountpoint);self.ep0=os.open(self.root/'ep0',os.O_RDWR)

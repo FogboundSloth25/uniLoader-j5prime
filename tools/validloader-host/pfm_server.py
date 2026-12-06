@@ -7,9 +7,13 @@ import pfm_tls as T
 from pfm_backend import Backend
 
 stopping=False
+active_network_raw=None
 def stop(signum,frame):
     global stopping
     stopping=True
+    # Wake an idle network recv immediately on Home/mode termination. Closing
+    # this socket never signals or cancels the separate native MMC process.
+    if active_network_raw is not None:active_network_raw.close()
 
 def serve(raw,config):
     global stopping
@@ -69,10 +73,26 @@ def serve(raw,config):
         else:raw.close()
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--config',type=Path,required=True);a=p.parse_args();config=json.loads(a.config.read_text())
+    global active_network_raw
+    p=argparse.ArgumentParser();p.add_argument('--config',type=Path,required=True);p.add_argument('--transport',choices=['bulk','usb-ecm']);a=p.parse_args();config=json.loads(a.config.read_text())
     if config.get('fixture'):raise SystemExit('Fixture only available to explicit test harness')
     os.umask(0o077)
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,stop)
+    transport=a.transport or config.get('transport','bulk')
+    if transport=='usb-ecm':
+        from pfm_network import USBNetworkListener
+        listener=USBNetworkListener();Path(config['state']).mkdir(mode=0o700,parents=True,exist_ok=True)
+        Path(config['state'],'network-ready').touch()
+        try:
+            while not stopping:
+                try:raw=listener.accept(lambda:stopping)
+                except InterruptedError:break
+                active_network_raw=raw
+                try:serve(raw,config)
+                finally:active_network_raw=None
+        finally:listener.close()
+        return
+    if transport!='bulk':raise SystemExit('Unknown PFM transport')
     from pfm_usb import FunctionFS
     ffs=FunctionFS('/dev/ffs-pfm');Path(config['state']).mkdir(mode=0o700,parents=True,exist_ok=True)
     Path(config['state'],'descriptors-ready').touch()

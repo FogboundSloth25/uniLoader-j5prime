@@ -21,7 +21,7 @@ for row in lock['packages']:
     target.parent.mkdir(parents=True,exist_ok=True);target.unlink(missing_ok=True);target.symlink_to(item.linkname)
 loader=stage/'lib/ld-musl-aarch64.so.1';libraries=str(stage/'usr/lib')+':'+str(stage/'lib')
 env={**os.environ,'PYTHONHOME':str(stage/'usr'),'PYTHONPATH':str(root/'tools/validloader-host'),'PYTHONDONTWRITEBYTECODE':'1'}
-cmd=['qemu-aarch64','-cpu','cortex-a53',str(loader),'--library-path',libraries,str(stage/'usr/bin/python3'),'-c','import ssl,hashlib,json,pfm_protocol,pfm_tls,pfm_usb,pfm_backend,pfm_server;print(ssl.OPENSSL_VERSION);print("PFM_ARM64_RUNTIME_IMPORTS_PASS")']
+cmd=['qemu-aarch64','-cpu','cortex-a53',str(loader),'--library-path',libraries,str(stage/'usr/bin/python3'),'-c','import ssl,hashlib,json,pfm_protocol,pfm_tls,pfm_usb,pfm_network,pfm_backend,pfm_server;print(ssl.OPENSSL_VERSION);print("PFM_ARM64_RUNTIME_IMPORTS_PASS")']
 r=subprocess.run(cmd,env=env,check=True,capture_output=True,text=True);(out/'python.txt').write_text(r.stdout+r.stderr)
 r=subprocess.run(['qemu-aarch64','-cpu','cortex-a53',str(loader),'--library-path',libraries,str(stage/'usr/bin/openssl'),'version'],check=True,capture_output=True,text=True);(out/'openssl.txt').write_text(r.stdout+r.stderr)
 (out/'result.json').write_text(json.dumps({'result':'PASS','runtime':'Pinned Alpine musl/Python/OpenSSL on Cortex-A53 QEMU user','packages':lock['packages'],'hardware':'not tested'},indent=2)+'\n')

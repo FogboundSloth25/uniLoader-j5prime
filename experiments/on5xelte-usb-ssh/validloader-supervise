@@ -28,6 +28,13 @@ while [ "$stopping" = 0 ]; do
     child=
     [ "$name" != lab ] || /usr/sbin/validloader-lab --restore-console || :
     [ "$stopping" = 0 ] || break
+    if [ "$name" = usb ] && [ -e "$state/pfm-active" ]; then
+        # Intentional handover is not a crash. The replacement SSH script
+        # waits on pfm-active and resumes when PFM releases the gadget.
+        printf 'SERVICE_HANDOVER name=usb owner=pfm\n'
+        delay=1
+        continue
+    fi
     printf 'SERVICE_RESTART name=%s status=%s delay=%s\n' "$name" "$rc" "$delay"
     [ "$name" != usb ] || printf 'SSH RETRY in %ss (exit %s)\n' "$delay" "$rc" >"$state/usb-status"
     sleep "$delay" &

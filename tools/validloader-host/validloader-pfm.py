@@ -110,7 +110,7 @@ class Client:
         state['state']='verified';save();return state
     def close(self):self.channel.close()
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--config',type=Path,default=Path(__file__).resolve().with_name('pfm-connection.json'));p.add_argument('--programmer',type=Path);p.add_argument('--usb-path');p.add_argument('--yes',action='store_true',help='Explicitly authorize the selected write/reboot without a prompt')
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--config',type=Path,default=Path(__file__).resolve().with_name('pfm-connection.json'));p.add_argument('--programmer',type=Path);p.add_argument('--usb-path');p.add_argument('--transport',choices=['auto','bulk','usb-ecm']);p.add_argument('--yes',action='store_true',help='Explicitly authorize the selected write/reboot without a prompt')
     sub=p.add_subparsers(dest='command',required=True)
     for op in ('info','partitions','status','flush','exit'):sub.add_parser(op)
     for op in ('read','write','hash','verify'):
@@ -129,7 +129,17 @@ def main():
     if a.command in ('write','reboot')and not a.yes:
         target=getattr(a,'target',getattr(a,'mode',''))
         if not sys.stdin.isatty()or input('Для '+a.command+' введите '+target+': ').strip()!=target:raise P.ProtocolError('Operation not confirmed; use --yes only for an explicitly authorized operation')
-    raw=HostUSB(a.usb_path or config['usb_path']);client=None
+    transport=a.transport or config.get('transport','auto')
+    if transport=='auto':
+        from pfm_network import detect_transport
+        transport=detect_transport(a.usb_path or config['usb_path'])
+    print('PFM transport: '+transport,file=sys.stderr)
+    if transport=='usb-ecm':
+        from pfm_network import HostUSBNetwork
+        raw=HostUSBNetwork(a.usb_path or config['usb_path'])
+    elif transport=='bulk':raw=HostUSB(a.usb_path or config['usb_path'])
+    else:raise P.ProtocolError('Unknown configured PFM transport')
+    client=None
     try:
         client=Client(raw,config,blob);op=a.command
         if op in ('read','write','hash','verify'):

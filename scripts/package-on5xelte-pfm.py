@@ -21,11 +21,12 @@ def main():
    n=str(parent)
    if n!='.' and n not in old and n not in files:files[n]=(b'',stat.S_IFDIR|0o755)
   files[name]=(data,mode)
- for name in ['pfm_protocol.py','pfm_tls.py','pfm_usb.py','pfm_backend.py','pfm_server.py']:
+ for name in ['pfm_protocol.py','pfm_tls.py','pfm_usb.py','pfm_network.py','pfm_backend.py','pfm_server.py']:
   add('usr/lib/validloader-pfm/'+name,(ROOT/'tools/validloader-host'/name).read_bytes())
  add('usr/sbin/validloader-pfm-mode',(ROOT/'experiments/on5xelte-pfm/validloader-pfm-mode').read_bytes(),stat.S_IFREG|0o755)
  add('usr/sbin/validloader-service',a.service_binary.read_bytes(),stat.S_IFREG|0o755)
  add('usr/sbin/validloader-usb-ssh',(ROOT/'experiments/on5xelte-usb-ssh/validloader-usb-ssh').read_bytes(),stat.S_IFREG|0o755)
+ add('usr/sbin/validloader-supervise',(ROOT/'experiments/on5xelte-usb-ssh/validloader-supervise').read_bytes(),stat.S_IFREG|0o755)
  for directory in ['lib','usr/lib','usr/bin']:
   for f in sorted((a.runtime/directory).rglob('*')):
    n=str(f.relative_to(a.runtime))
@@ -37,7 +38,7 @@ def main():
    elif f.is_file():add('opt/validloader-pfm/'+n,f.read_bytes(),stat.S_IFREG|stat.S_IMODE(mode))
  for name in ['device-tls.crt','device-tls.key','client.pub.pem','programmer-signing.pub.pem']:
   add('etc/validloader-pfm/'+name,(a.keys/name).read_bytes(),stat.S_IFREG|0o600)
- cfg={'state':'/run/validloader/pfm','certificate':'/etc/validloader-pfm/device-tls.crt','device_key':'/etc/validloader-pfm/device-tls.key','client_public_key':'/etc/validloader-pfm/client.pub.pem','programmer_public_key':'/etc/validloader-pfm/programmer-signing.pub.pem','partition_labels':json.loads(a.partition_map.read_text()),'build':subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()}
+ cfg={'transport':'usb-ecm','state':'/run/validloader/pfm','certificate':'/etc/validloader-pfm/device-tls.crt','device_key':'/etc/validloader-pfm/device-tls.key','client_public_key':'/etc/validloader-pfm/client.pub.pem','programmer_public_key':'/etc/validloader-pfm/programmer-signing.pub.pem','partition_labels':json.loads(a.partition_map.read_text()),'build':subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()}
  add('etc/validloader-pfm/device.json',json.dumps(cfg,sort_keys=True).encode(),stat.S_IFREG|0o600)
  # OpenSSL verifies signatures in the same signed ARM64 runtime as Python.
  add('usr/bin/openssl',b'#!/bin/sh\nexec /opt/validloader-pfm/lib/ld-musl-aarch64.so.1 --library-path /opt/validloader-pfm/usr/lib:/opt/validloader-pfm/lib /opt/validloader-pfm/usr/bin/openssl "$@"\n',stat.S_IFREG|0o755)

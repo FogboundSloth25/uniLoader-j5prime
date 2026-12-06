@@ -44,12 +44,36 @@ Connection config (`pfm-connection.json`, private mode 0600) contains paths to
 SHA256) and `usb_path`. It does not contain the private key bytes. Programmer
 signing keys and client credentials are never copied into a release.
 
-The daemon is exclusive with USB SSH. Entering PFM stops its SSH child and
-replaces its own ECM function with FunctionFS; leaving restores the normal
-supervised SSH configuration. A vendor/interface START control transfer starts
-a fresh TLS epoch, enabling reconnect without requiring physical cable removal.
+PFM owns USB exclusively and stops Dropbear while active. New device packages
+use a dedicated ECM function and a TLS-only PFM service on 172.31.57.2:45873,
+bound with SO_BINDTODEVICE to vldusb0. The sole permitted peer address is
+172.31.57.1 on this dedicated /30. There is no DHCP, DNS, routing or LAN listener.
+The host selects its physical USB connector, validates the PFM descriptor and
+its associated network interface, and binds the existing /30 host address.
+The same pinned TLS1.3, Ed25519 client proof and signed programmer gates apply.
+This transport is PFM, not an SSH command tunnel or unauthenticated mass storage.
+
+The client defaults to --transport auto: it selects USB ECM or legacy direct
+bulk from the enumerated function on the selected connector. There is no
+transport fallback after a read/write error. Explicit --transport usb-ecm and
+--transport bulk remain available. Legacy bulk is experimental: large physical
+reads produce EPROTO on this board. Its reconnect path now issues SET_INTERFACE
+before START, because this DWC3 implementation has no FIFO flush operation.
+
+Leaving PFM removes its function and releases the normal supervised USB SSH
+configuration. The supervisor treats PFM handover separately from a crash, so
+an intentional mode change does not build a 30-second crash backoff.
 Disconnected sessions lose authorization. An authenticated transaction receipt
 remains in RAM across reconnect, not across power loss.
+
+Physical read-only acceptance on SM-G570F, 2026-12-06: two complete 32 MiB BOOT
+reads matched device-side SHA256 and the flashed payload; one transfer took
+3.77 seconds including client startup. Eleven checks passed, including wrong
+client/programmer rejection, intentional interrupted read and fresh authorized
+reconnect, whole-card range read, closed SSH port in PFM, and exit restoring SSH
+on the same boot in 1.5 seconds. These were RAM-installed changes on an unchanged
+kernel/BOOT. Persistent installation and a physical PFM BOOT write are pending;
+no physical eMMC write is claimed by these read-only results.
 
 The inherited wear guard refuses automatic writes when life_time is unknown,
 outside 0x01..0x0a, or pre_eol_info is not 0x01. PFM auth does not override that

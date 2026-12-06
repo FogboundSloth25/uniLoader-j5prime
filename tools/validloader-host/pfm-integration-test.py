@@ -6,12 +6,10 @@ import argparse,hashlib,importlib.util,json,os,socket,struct,subprocess,tempfile
 import pfm_protocol as P
 import pfm_server as S
 from pfm_backend import Backend,mmc_identity
+from pfm_network import SocketStream
 spec=importlib.util.spec_from_file_location('pfm_cli',Path(__file__).with_name('validloader-pfm.py'));C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C)
-class Stream:
- def __init__(self,s):self.s=s
+class Stream(SocketStream):
  def read(self,size,timeout):self.s.settimeout(timeout);return self.s.recv(min(size,997))
- def write_all(self,data,timeout):self.s.settimeout(timeout);self.s.sendall(data)
- def close(self):self.s.close()
 def main():
  p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--arm64',action='store_true');a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
  repo=Path(__file__).resolve().parents[2];checks=[]
@@ -29,6 +27,19 @@ def main():
   checks.append('synchronous USB-like syscall deadline cancels real blocked IO')
  finally:
   signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,prior);os.close(readfd);os.close(writefd)
+ # Home/TERM must wake a real idle network read, without waiting for its
+ # normal 30-second peer deadline or sending any signal to a programmer.
+ one,two=socket.socketpair();raw=SocketStream(one);S.active_network_raw=raw
+ prior=signal.signal(signal.SIGALRM,S.stop)
+ try:
+  start=time.monotonic();signal.setitimer(signal.ITIMER_REAL,.03)
+  try:raw.read(1,5);raise AssertionError('mode termination left socket open')
+  except OSError:pass
+  assert S.stopping and time.monotonic()-start<1
+  checks.append('mode termination cancels real idle network recv without programmer signal')
+ finally:
+  signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,prior)
+  S.active_network_raw=None;S.stopping=False;one.close();two.close()
  with tempfile.TemporaryDirectory(prefix='pfm-integration-')as tmp:
   # Reproduce physical BOOT=259:2, not only regular-file fixture IO.
   t=Path(tmp);sysroot=t/'sys-block';card=t/'devices/block/mmcblk0';card.mkdir(parents=True)
