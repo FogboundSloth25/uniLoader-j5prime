@@ -5,7 +5,7 @@ from pathlib import Path
 import argparse,hashlib,importlib.util,json,os,socket,struct,subprocess,tempfile,threading
 import pfm_protocol as P
 import pfm_server as S
-from pfm_backend import Backend
+from pfm_backend import Backend,mmc_identity
 spec=importlib.util.spec_from_file_location('pfm_cli',Path(__file__).with_name('validloader-pfm.py'));C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C)
 class Stream:
  def __init__(self,s):self.s=s
@@ -16,7 +16,21 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--arm64',action='store_true');a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
  repo=Path(__file__).resolve().parents[2];checks=[]
  with tempfile.TemporaryDirectory(prefix='pfm-integration-')as tmp:
-  t=Path(tmp);keys=t/'keys';subprocess.run(['python3',str(Path(__file__).with_name('validloader-pfm-keys.py')),'--out',str(keys)],check=True,stdout=subprocess.DEVNULL)
+  # Reproduce physical BOOT=259:2, not only regular-file fixture IO.
+  t=Path(tmp);sysroot=t/'sys-block';card=t/'devices/block/mmcblk0';card.mkdir(parents=True)
+  (card/'device').mkdir();(card/'device/type').write_text('MMC\n');(card/'dev').write_text('179:0\n')
+  part=card/'mmcblk0p10';part.mkdir();(part/'dev').write_text('259:2\n')
+  sysroot.mkdir();(sysroot/'mmcblk0').symlink_to(card);(sysroot/'mmcblk0p10').symlink_to(part)
+  import types,stat
+  node=types.SimpleNamespace(st_mode=stat.S_IFBLK|0o600,st_rdev=os.makedev(259,2))
+  assert mmc_identity('mmcblk0p10',node,sysroot)==(259,2);checks.append('extended MMC major259 BOOT accepted by exact sysfs lineage')
+  node.st_rdev=os.makedev(259,3)
+  try:mmc_identity('mmcblk0p10',node,sysroot);raise AssertionError('forged device number accepted')
+  except P.ProtocolError:checks.append('forged MMC dev number refused')
+  (sysroot/'mmcblk0p10').unlink();other=t/'other/mmcblk0p10';other.mkdir(parents=True);(sysroot/'mmcblk0p10').symlink_to(other)
+  try:mmc_identity('mmcblk0p10',node,sysroot);raise AssertionError('unrelated parent accepted')
+  except P.ProtocolError:checks.append('unrelated MMC parent refused')
+  keys=t/'keys';subprocess.run(['python3',str(Path(__file__).with_name('validloader-pfm-keys.py')),'--out',str(keys)],check=True,stdout=subprocess.DEVNULL)
   prefix=['qemu-aarch64','-cpu','cortex-a53'] if a.arm64 else []
   if a.arm64:assert os.environ.get('GITHUB_ACTIONS')=='true','All QEMU runs belong to Actions'
   native=t/'native';subprocess.run(['aarch64-linux-gnu-gcc' if a.arm64 else 'cc',*(['-static','-march=armv8-a','-mbranch-protection=none'] if a.arm64 else []),'-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-DPFM_FILE_FIXTURE',str(repo/'experiments/on5xelte-pfm/programmer.c'),'-o',str(native)],check=True)

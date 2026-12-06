@@ -3,12 +3,22 @@
 import fcntl,hashlib,json,os,re,stat,subprocess,tempfile
 from pathlib import Path
 from pfm_protocol import ProtocolError,checked_region,MAX_DATA,sha
+def mmc_identity(node,device_stat,sys_block=Path('/sys/class/block')):
+    # Partitions past CONFIG_MMC_BLOCK_MINORS use extended major 259.
+    # Trust the kernel's exact device number and parent, never a major allowlist.
+    if not re.fullmatch(r'mmcblk0(?:p[1-9][0-9]*|boot[01])?',node):raise ProtocolError('Invalid MMC name')
+    root=(sys_block/'mmcblk0').resolve(strict=True)
+    entry=sys_block/node;real=entry.resolve(strict=True)
+    if real!=root and real.parent!=root:raise ProtocolError('MMC node has wrong parent')
+    if (root/'device/type').read_text().strip()!='MMC':raise ProtocolError('Not an eMMC card')
+    major,minor=map(int,(entry/'dev').read_text().strip().split(':'))
+    if not stat.S_ISBLK(device_stat.st_mode) or device_stat.st_rdev!=os.makedev(major,minor):raise ProtocolError('MMC node differs from sysfs identity')
+    return major,minor
+
 class Backend:
     def __init__(self,payload,manifest,config):
         self.config=config;self.root=Path(config['state']);self.root.mkdir(mode=0o700,parents=True,exist_ok=True)
-        fd,name=tempfile.mkstemp(prefix='programmer-',dir=self.root);self.programmer=Path(name)
-        with os.fdopen(fd,'wb') as f:f.write(payload);f.flush();os.fsync(f.fileno())
-        self.programmer.chmod(0o700);self.inventory={};self.stage=None;self.restore=[]
+        self.inventory={};self.stage=None;self.restore=[]
         self.fixture=config.get('fixture')
         if self.fixture:
             self.inventory={'fixture':{'path':str(Path(self.fixture).resolve()),'bytes':Path(self.fixture).stat().st_size,'name':'fixture','node':'fixture'}}
@@ -24,9 +34,12 @@ class Backend:
                     label=label['name']
                 name=u.get('PARTNAME',label or p.name);dev=Path('/dev')/p.name
                 st=dev.stat()
-                if not stat.S_ISBLK(st.st_mode) or os.major(st.st_rdev)!=179:raise ProtocolError('Invalid MMC node')
+                mmc_identity(p.name,st)
                 self.inventory[p.name]={'path':str(dev),'bytes':int((p/'size').read_text())*512,'name':name,'node':p.name}
         if not self.inventory:raise ProtocolError('No MMC device')
+        fd,name=tempfile.mkstemp(prefix='programmer-',dir=self.root);self.programmer=Path(name)
+        with os.fdopen(fd,'wb') as f:f.write(payload);f.flush();os.fsync(f.fileno())
+        self.programmer.chmod(0o700)
     def list(self):return [{k:v for k,v in r.items() if k!='path'} for r in self.inventory.values()]
     def region(self,a):
         target=a.get('target');hits=[v for k,v in self.inventory.items() if target in (k,v['name'])]
@@ -60,8 +73,9 @@ class Backend:
         if len(life)!=2 or any(v not in [f'0x{x:02x}' for x in range(1,11)] for v in life) or pre!='0x01':
             raise ProtocolError('eMMC health blocks automatic writes; read remains available. Separate recorded wear policy required.')
         # Refuse writing any mounted node of this card, including raw parent writes.
+        card_nodes={f'{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}' for row in self.inventory.values() for st in [os.stat(row['path'])]}
         for line in Path('/proc/self/mountinfo').read_text().splitlines():
-            if line.split()[2].split(':')[0]=='179':raise ProtocolError('MMC is mounted; write refused')
+            if line.split()[2] in card_nodes:raise ProtocolError('MMC is mounted; write refused')
         for path in dict.fromkeys(['/dev/mmcblk0',row['path']]):
             fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC)
             try:

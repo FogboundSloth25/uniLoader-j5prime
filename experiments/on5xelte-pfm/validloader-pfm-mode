@@ -5,6 +5,7 @@ export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 umask 077
 state=/run/validloader/pfm
 mkdir -p "$state"
+exec >>"$state/mode.log" 2>&1
 config=/etc/validloader-pfm/device.json
 [ -r "$config" ] || { echo 'PFM is not provisioned'; exit 1; }
 mkdir /run/validloader/pfm-mode.lock || exit 1
@@ -15,20 +16,31 @@ export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH=/usr/lib/validloader-pfm
 pid=
 g=/sys/kernel/config/usb_gadget/validloader
-udc=$(/usr/sbin/validloader-find-udc)
 cleanup() {
+    # A closed FunctionFS endpoint may already have unbound the gadget.
+    # Never let an ENODEV/error here strand pfm-active or the mode lock.
+    trap - EXIT
     trap '' INT TERM HUP
+    set +e
+    printf 'PFM cleanup begin\n' >>"$state/mode.log"
     if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; fi
-    [ ! -e "$g/UDC" ] || printf '\n' >"$g/UDC"
+    if [ -r "$g/UDC" ] && [ -n "$(cat "$g/UDC")" ]; then
+        printf '\n' >"$g/UDC" || echo 'PFM unbind failed' >>"$state/mode.log"
+    fi
     [ ! -L "$g/configs/c.1/ffs.pfm" ] || rm "$g/configs/c.1/ffs.pfm"
-    umount /dev/ffs-pfm 2>/dev/null || :
-    rmdir "$g/functions/ffs.pfm" 2>/dev/null || :
+    if grep -q ' /dev/ffs-pfm functionfs ' /proc/mounts; then
+        umount /dev/ffs-pfm || echo 'PFM unmount failed' >>"$state/mode.log"
+    fi
+    [ ! -d "$g/functions/ffs.pfm" ] || rmdir "$g/functions/ffs.pfm" || echo 'PFM function removal failed' >>"$state/mode.log"
     rm -f /run/validloader/pfm-active
     rmdir /run/validloader/pfm-mode.lock
-    # The existing SSH supervisor recreates its own gadget configuration.
+    printf 'PFM cleanup end; SSH supervisor released\n' >>"$state/mode.log"
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
+# Install cleanup before any fallible discovery following lock acquisition.
+udc=$(/usr/sbin/validloader-find-udc)
+printf 'PFM entering UDC=%s\n' "$udc" >>"$state/mode.log"
 touch /run/validloader/pfm-active
 if [ -s /run/validloader/usb.pid ]; then
     read -r sshpid </run/validloader/usb.pid
@@ -39,7 +51,7 @@ fi
 mkdir -p /sys/kernel/config
  grep -q ' /sys/kernel/config configfs ' /proc/mounts || mount -t configfs none /sys/kernel/config
 mkdir -p "$g"
-printf '\n' >"$g/UDC"
+if [ -n "$(cat "$g/UDC")" ]; then printf '\n' >"$g/UDC"; fi
 [ ! -L "$g/configs/c.1/ecm.ssh" ] || rm "$g/configs/c.1/ecm.ssh"
 [ ! -d "$g/functions/ecm.ssh" ] || rmdir "$g/functions/ecm.ssh"
 printf '0x1d6b\n' >"$g/idVendor"
