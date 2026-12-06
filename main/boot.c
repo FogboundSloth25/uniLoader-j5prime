@@ -8,9 +8,13 @@
 #include <main/boot.h>
 #include <main/boot-fdt.h>
 #include <string.h>
+#include <drivers/ramdisk-handler.h>
 
 void boot_kernel(void* dt, void* kernel, void* ramdisk)
 {
+#ifdef CONFIG_ARM64_INITRD_IN_PLACE
+	ramdisk_handler_set_address(ramdisk);
+#endif
 #ifdef CONFIG_LIBFDT
 	patch_dtb(&dt);
 #endif

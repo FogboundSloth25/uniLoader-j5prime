@@ -17,8 +17,11 @@ void patch_dtb(void** dt)
 	int ret;
 
 	ret = ramdisk_handler_patch_dtb(*dt, fdt_buf, CONFIG_FDT_BUF_SIZE);
-	if (ret != 0)
+	if (ret != 0) {
 		printk(KERN_ERR, "failed to patch dtb\n");
-	else
+#ifdef CONFIG_ARM64_INITRD_IN_PLACE
+		for (;;) __asm__ volatile("wfe");
+#endif
+	} else
 		*dt = fdt_buf;
 }

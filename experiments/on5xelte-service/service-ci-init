@@ -15,6 +15,16 @@ echo 0 >/sys/devices/system/cpu/cpu3/online
 [ "$(cat /sys/devices/system/cpu/online)" = 0-2 ] || { echo SERVICE_CI_FAIL_OFFLINE; exit 1; }
 echo 1 >/sys/devices/system/cpu/cpu3/online
 printf 'HOTPLUG_RESTORED=%s\n' "$(cat /sys/devices/system/cpu/online)"
+if [ -s /proc/device-tree/chosen/validloader,boot-timing-ticks ]; then
+    for name in boot-timing-ticks boot-counter-hz incoming-image-base; do
+        value=$(od -An -v -tx1 "/proc/device-tree/chosen/validloader,$name" | tr -d ' \n')
+        printf 'LOADER_%s=%s\n' "$name" "$value"
+    done
+    for name in linux,initrd-start linux,initrd-end; do
+        value=$(od -An -v -tx1 "/proc/device-tree/chosen/$name" | tr -d ' \n')
+        printf 'LOADER_%s=%s\n' "$name" "$value"
+    done
+fi
 echo SERVICE_CI_FIRST_READY
 read -r answer
 [ "$answer" = GO ] || exit 1

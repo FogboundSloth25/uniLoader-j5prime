@@ -2,6 +2,7 @@
 /* Temporary observation of the demonstrated EL1/MMU-off boot boundary. */
 #include <lib/debug.h>
 #include <main/boot.h>
+#include <drivers/ramdisk-handler.h>
 #include <string.h>
 
 extern void arm64_trace_vectors(void);
@@ -39,7 +40,7 @@ void arm64_trace_prepare(void *kernel, void *dt, void *ramdisk)
 	printk(KERN_INFO, "ENTRY TRACE: pre-MMU EL1 exception logger armed\n");
 	if (memcmp((void *)CONFIG_PAYLOAD_ENTRY, kernel, (unsigned long)&kernel_size)
 #ifndef CONFIG_RAMDISK_NO_COPY
-	    || memcmp((void *)CONFIG_RAMDISK_ENTRY, ramdisk, (unsigned long)&ramdisk_size)
+	    || memcmp((void *)ramdisk_handler_address(), ramdisk, (unsigned long)&ramdisk_size)
 #endif
 	    || fdt[0] != 0xd0 || fdt[1] != 0x0d || fdt[2] != 0xfe || fdt[3] != 0xed) {
 		printk(KERN_ERR, "ENTRY TRACE: copied payload or FDT check FAILED\n");

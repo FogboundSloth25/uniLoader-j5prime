@@ -7,13 +7,19 @@
 #include <lib/debug.h>
 #include <lib/libfdt/libfdt.h>
 
+#ifdef CONFIG_ARM64_INITRD_IN_PLACE
+static unsigned long retained_address;
+void ramdisk_handler_set_address(void *address) { retained_address=(unsigned long)address; }
+unsigned long ramdisk_handler_address(void) { return retained_address; }
+#endif
+
 int ramdisk_handler_patch_dtb(const void *fdt, void *buf, int bufsize)
 {
 	int ret, dtb_chosen_offset;
 #ifdef __aarch64__
-	void *ramdisk_end = (void*)CONFIG_RAMDISK_ENTRY + (unsigned long)&ramdisk_size;
+	void *ramdisk_end = (void*)ramdisk_handler_address() + (unsigned long)&ramdisk_size;
 #elif __arm__
-	void *ramdisk_end = (void*)CONFIG_RAMDISK_ENTRY + ramdisk_size;
+	void *ramdisk_end = (void*)ramdisk_handler_address() + ramdisk_size;
 #endif
 
 	printk(KERN_INFO, "trying to open fdt...\n");
@@ -31,9 +37,9 @@ int ramdisk_handler_patch_dtb(const void *fdt, void *buf, int bufsize)
 
 	printk(KERN_INFO, "adding linux,initrd-start...\n");
 #ifdef __aarch64__
-	ret = fdt_setprop_u64(buf, dtb_chosen_offset, "linux,initrd-start", (uint64_t)CONFIG_RAMDISK_ENTRY);
+	ret = fdt_setprop_u64(buf, dtb_chosen_offset, "linux,initrd-start", (uint64_t)ramdisk_handler_address());
 #elif __arm__
-	ret = fdt_setprop_u32(buf, dtb_chosen_offset, "linux,initrd-start", (uint32_t)CONFIG_RAMDISK_ENTRY);
+	ret = fdt_setprop_u32(buf, dtb_chosen_offset, "linux,initrd-start", (uint32_t)ramdisk_handler_address());
 #endif
 	if (ret < 0) {
 		printk(KERN_ERR, "failed to add linux,initrd-start: %s\n", fdt_strerror(ret));

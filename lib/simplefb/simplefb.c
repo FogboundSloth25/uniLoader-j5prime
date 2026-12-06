@@ -207,6 +207,13 @@ static const struct console simplefb_console = {
 static void centered_pixel(void *unused, int x, int y, uint32_t value)
 {
 	(void)unused;
+	if (fb_info->rotate == 0 && fb_info->stride == 4 &&
+	    !((unsigned long)fb_info->address & 3) &&
+	    fb_info->format == FB_FORMAT_ARGB8888) {
+		volatile uint32_t *pixels = fb_info->address;
+		pixels[y * fb_info->width + x] = value;
+		return;
+	}
 	color c = {value >> 16, value >> 8, value, value >> 24};
 	draw_pixel(fb_info->address, x, y, fb_info->width, fb_info->stride, c);
 }

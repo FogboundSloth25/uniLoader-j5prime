@@ -2,6 +2,10 @@ name: J5 Prime validloader service boot
 on:
   workflow_dispatch:
     inputs:
+      fast_boot:
+        description: Qualify retained-initrd bare-loader path without rebuilding Linux
+        type: boolean
+        default: false
       fresh_kernel:
         description: Rebuild only when service kernel inputs changed
         type: boolean
@@ -26,6 +30,7 @@ jobs:
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
+      FAST_BOOT: ${{ (inputs.fast_boot || contains(github.event.head_commit.message, '[fastboot]')) && '1' || '0' }}
       FRESH_KERNEL: ${{ (inputs.fresh_kernel || contains(github.event.head_commit.message, '[fresh-kernel]')) && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

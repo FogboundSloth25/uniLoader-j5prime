@@ -94,6 +94,8 @@ SECTIONS
 	ramdisk_size = RAMDISK_SIZE;
 #else
 	ramdisk_size = SIZEOF(.ramdisk);
+	_ramdisk_reloc_skip = SIZEOF(.ramdisk) & ~4095;
+	_ramdisk_reloc_prefix = ramdisk - _start;
 #endif
 #endif
 #ifdef CONFIG_POSITION_INDEPENDENT

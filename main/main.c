@@ -7,6 +7,7 @@
 #include <drivers/framework.h>
 #include <lib/console.h>
 #include <main/boot.h>
+#include <main/boot-timing.h>
 #include <main/main.h>
 #include <lib/debug.h>
 
@@ -31,6 +32,7 @@ void main(void* dt, void* kernel, void* ramdisk)
 	INITCALL(board_ops.ops.early_init);
 
 	driver_probe_all(board_ops.devices, board_ops.num_devices);
+	boot_timing_mark(2);
 
 	print_splash();
 

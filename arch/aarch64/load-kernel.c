@@ -6,6 +6,12 @@
 
 #include <main/boot.h>
 #include <string.h>
+#include <drivers/ramdisk-handler.h>
+#include <main/boot-timing.h>
+#ifdef CONFIG_ARM64_INITRD_IN_PLACE
+#include <main/initrd-layout.h>
+#include <lib/libfdt/libfdt.h>
+#endif
 
 #ifdef CONFIG_ARM64_HANDOFF_CACHE
 #include <lib/debug.h>
@@ -85,16 +91,29 @@ void arch_load_kernel(void* kernel, void* dt, void* ramdisk)
 #ifdef CONFIG_ARM64_HANDOFF_CACHE
 	arm64_check_handoff();
 #endif
+#ifdef CONFIG_ARM64_INITRD_IN_PLACE
+	if (!retained_initrd_safe(dt, kernel, (unsigned long)&kernel_size,
+	        (unsigned long)ramdisk, (unsigned long)&ramdisk_size)) {
+		printk(KERN_ERR, "Unsafe retained initrd; refusing kernel jump\n");
+		for (;;) __asm__ volatile("wfe");
+	}
+#endif
 	memcpy((void*)CONFIG_PAYLOAD_ENTRY, kernel, (unsigned long) &kernel_size);
-#ifndef CONFIG_RAMDISK_NO_COPY
+#if !defined(CONFIG_RAMDISK_NO_COPY) && !defined(CONFIG_ARM64_INITRD_IN_PLACE)
 	__optimized_memcpy((void*)CONFIG_RAMDISK_ENTRY, ramdisk, (unsigned long) &ramdisk_size);
 #endif
+	boot_timing_mark(3);
 #ifdef CONFIG_ARM64_HANDOFF_CACHE
 	arm64_dcache_disable();
 	arm64_clean_range_poc(CONFIG_PAYLOAD_ENTRY,
 		CONFIG_PAYLOAD_ENTRY + (unsigned long)&kernel_size);
-	arm64_clean_range_poc(CONFIG_RAMDISK_ENTRY,
-		CONFIG_RAMDISK_ENTRY + (unsigned long)&ramdisk_size);
+	arm64_clean_range_poc(ramdisk_handler_address(),
+		ramdisk_handler_address() + (unsigned long)&ramdisk_size);
+	boot_timing_mark(4);
+	if (boot_timing_publish(dt)) {
+		printk(KERN_ERR, "Boot timing publication failed; refusing jump\n");
+		for (;;) __asm__ volatile("wfe");
+	}
 	arm64_clean_range_poc((unsigned long)dt,
 		(unsigned long)dt + CONFIG_FDT_BUF_SIZE);
 	/* No new dirty data is allocated after cache disable. */

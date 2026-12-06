@@ -1,4 +1,19 @@
 menu "Architecture"
+	config ARM64_INITRD_IN_PLACE
+		bool "Retain the embedded ARM64 initrd in its incoming RAM window"
+		depends on ARM64_HANDOFF_CACHE && LIBFDT && !RAMDISK_NO_COPY
+		depends on SAMSUNG_ON5XELTE || QEMU_BOARD_VIRT
+		help
+		  Opt-in qualified path. Skip only full initrd pages during loader
+		  relocation and pass its actual source pointer to Linux. Reject
+		  overlapping relocation windows and unsafe DT/kernel/RAM layouts.
+
+	config ARM64_BOOT_TIMING
+		bool "Publish ARM64 loader phase counters in the handoff DT"
+		depends on ARM64_HANDOFF_CACHE && LIBFDT
+		help
+		  Retain virtual-counter timestamps without a screen console or delay.
+
 	config ARM64_HANDOFF_CACHE
 		bool "Prepare ARM64 caches before the Linux handoff"
 		depends on EMBED_LINUX
