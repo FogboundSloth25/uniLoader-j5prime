@@ -15,6 +15,20 @@ class Stream:
 def main():
  p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--arm64',action='store_true');a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
  repo=Path(__file__).resolve().parents[2];checks=[]
+ # A synchronous endpoint-like syscall must actually be interrupted, not only
+ # preceded by select(). This pipe deliberately has no writer supplying data.
+ import signal,time
+ from pfm_usb import FunctionFS
+ owner=FunctionFS.__new__(FunctionFS);owner.io_pending=False
+ prior=signal.signal(signal.SIGALRM,owner.interrupt_io);readfd,writefd=os.pipe()
+ try:
+  start=time.monotonic()
+  try:owner.perform_io(os.read,readfd,1,start+.03);raise AssertionError('blocking IO deadline not enforced')
+  except TimeoutError:pass
+  assert time.monotonic()-start<1 and not owner.io_pending
+  checks.append('synchronous USB-like syscall deadline cancels real blocked IO')
+ finally:
+  signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,prior);os.close(readfd);os.close(writefd)
  with tempfile.TemporaryDirectory(prefix='pfm-integration-')as tmp:
   # Reproduce physical BOOT=259:2, not only regular-file fixture IO.
   t=Path(tmp);sysroot=t/'sys-block';card=t/'devices/block/mmcblk0';card.mkdir(parents=True)

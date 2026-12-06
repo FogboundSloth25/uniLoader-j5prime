@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Raw USB bulk streams; TLS framing lives above this module."""
-import errno, fcntl, os, select, struct, threading, time
+import errno, fcntl, os, select, signal, struct, threading, time
 from pathlib import Path
 from pfm_protocol import ProtocolError
 INTERFACE=(255,86,1)
@@ -50,7 +50,20 @@ class FunctionFS:
         self.rx=os.open(self.root/'ep1',os.O_RDONLY|os.O_NONBLOCK)
         self.tx=os.open(self.root/'ep2',os.O_WRONLY|os.O_NONBLOCK)
         self.enabled=False;self.started=False;self.active=None;self.epoch=0;self.condition=threading.Condition();self.closed=False
+        self.io_pending=False;self.main_thread=threading.get_ident()
+        self.old_alarm=signal.signal(signal.SIGALRM,self.interrupt_io)
         threading.Thread(target=self.events,daemon=True).start()
+    def interrupt_io(self,signum,frame):
+        if self.io_pending:raise TimeoutError('FunctionFS USB I/O deadline or session cancellation')
+    def perform_io(self,method,fd,value,deadline):
+        # FunctionFS synchronous requests can wait in the kernel despite
+        # O_NONBLOCK. A main-thread signal interrupts that wait and dequeues
+        # its USB request. The timer is NEVER armed during native storage IO.
+        self.io_pending=True
+        signal.setitimer(signal.ITIMER_REAL,max(.001,deadline-time.monotonic()))
+        try:return method(fd,value)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL,0);self.io_pending=False
     def events(self):
         try:
             while not self.closed:
@@ -69,6 +82,7 @@ class FunctionFS:
                                 # and drain stale FIFOs BEFORE acknowledging START.
                                 # Otherwise the host ClientHello races the drain.
                                 self.epoch+=1;self.started=False;self.condition.notify_all()
+                                if self.io_pending:signal.pthread_kill(self.main_thread,signal.SIGALRM)
                                 deadline=time.monotonic()+1.5
                                 while self.active is not None and not self.active.closed and time.monotonic()<deadline:self.condition.wait(.05)
                                 if self.active is not None and not self.active.closed:
@@ -99,6 +113,7 @@ class FunctionFS:
             return self.active
     def close(self):
         self.closed=True
+        signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,self.old_alarm)
         for fd in (self.rx,self.tx,self.ep0):os.close(fd)
 class EndpointStream:
     def __init__(self,owner,epoch):self.owner=owner;self.epoch=epoch;self.closed=False
@@ -113,7 +128,7 @@ class EndpointStream:
         end=time.monotonic()+timeout
         while True:
             self.ready(self.owner.rx,False,end)
-            try:return os.read(self.owner.rx,size)
+            try:return self.owner.perform_io(os.read,self.owner.rx,size,end)
             except BlockingIOError:pass
     def write_all(self,data,timeout):
         end=time.monotonic()+timeout
@@ -121,7 +136,7 @@ class EndpointStream:
             while True:
                 self.ready(self.owner.tx,True,end)
                 try:
-                    n=os.write(self.owner.tx,part)
+                    n=self.owner.perform_io(os.write,self.owner.tx,part,end)
                     if n!=len(part):raise ProtocolError('Short endpoint write')
                     break
                 except BlockingIOError:pass
