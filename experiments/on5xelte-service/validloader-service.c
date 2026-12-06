@@ -311,6 +311,7 @@ int main(int argc, char **argv)
     sigaction(SIGINT,&sa,NULL);sigaction(SIGTERM,&sa,NULL);sigaction(SIGHUP,&sa,NULL);
     struct input inputs[MAX_INPUTS]={0}; int count=0; pid_t child=0;
     int autoboot_sent=0,bypass_latched=0;
+    int64_t boot_window=-1;
     struct state s={.screen=SPLASH,.dirty=1};
     FILE *events=fopen("/run/validloader/service-events.log", "a");
     service_started=milliseconds();
@@ -321,9 +322,10 @@ int main(int argc, char **argv)
         control_state(&s);
         if(s.screen==SPLASH && !autoboot_sent && access("/run/validloader/control-ready",F_OK)==0) {
             FILE *ready=fopen("/run/validloader/control-ready","r");char value[32]={0};
-            if(ready){(void)fgets(value,sizeof(value),ready);fclose(ready);}
+            if(ready){if(!fgets(value,sizeof(value),ready))value[0]=0;fclose(ready);}
+            if(boot_window<0)boot_window=now;
             if(usb_connected() && strcmp(value,"boot-once\n")) {open_menu(&s,"USB connected");local_request("menu");}
-            else if(now-service_started>=3000) {local_request("autoboot");autoboot_sent=1;}
+            else if(now-boot_window>=3000) {local_request("autoboot");autoboot_sent=1;}
         }
         if(s.held[0] && s.held[1] && !bypass_latched) {
             FILE *token=fopen("/run/validloader/signature-bypass-armed","w");
@@ -333,7 +335,7 @@ int main(int argc, char **argv)
         if(!s.held[0] && !s.held[1])bypass_latched=0;
         FILE *mode_file=fopen("/run/validloader/mode-request","r");
         if(mode_file) {
-            char mode[24]={0};(void)fgets(mode,sizeof(mode),mode_file);fclose(mode_file);unlink("/run/validloader/mode-request");
+            char mode[24]={0};if(!fgets(mode,sizeof(mode),mode_file))mode[0]=0;fclose(mode_file);unlink("/run/validloader/mode-request");
             if(!strcmp(mode,"pfm\n")) {FILE *request=fopen("/run/validloader/pfm-request","w");if(request)fclose(request);}
             else if(!strcmp(mode,"menu\n") || !strcmp(mode,"flash\n")) {
                 if(child>0 && access("/run/validloader/pfm-busy",F_OK)!=0)kill(child,SIGTERM);
