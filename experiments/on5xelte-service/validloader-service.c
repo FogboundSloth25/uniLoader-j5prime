@@ -119,17 +119,24 @@ static void render(struct state *s)
     if (s->screen == SPLASH) { assert(!validloader_splash_render(NULL, pixel, WIDTH, HEIGHT)); return; }
     rectangle(0, 0, WIDTH, HEIGHT, 0xff000000);
     if (s->screen == FLASH_WAIT) {
-        centered_text(632, 1, 0xffffffff, "Flash Mode, waiting..."); return;
+        centered_text(624, 2, 0xffffffff, "Flash Mode, waiting..."); return;
     }
     if (s->screen == FLASH_PROGRESS || s->screen == FLASH_DONE) {
         centered_text(310, 3, 0xffffffff, "validloader");
         rectangle(100, 635, 520, 10, 0xff303034);
         rectangle(100, 635, 520 * s->progress / 1000, 10, 0xfff5f5f7);
-        centered_text(1040, 1, 0xfff5f5f7, s->screen==FLASH_DONE ? "Flash complete. You may disconnect your device." : "Flashing... DO NOT DISCONNECT YOUR DEVICE."); return;
+        if(s->screen==FLASH_DONE) {
+            centered_text(1020, 2, 0xfff5f5f7, "Flash complete.");
+            centered_text(1064, 2, 0xfff5f5f7, "You may disconnect your device.");
+        } else centered_text(1040, 2, 0xfff5f5f7, "Flashing... DO NOT DISCONNECT YOUR DEVICE.");
+        return;
     }
     if (s->screen == FLASH_ERROR) {
         centered_text(540, 2, 0xffffffff, "Flash Mode");
-        centered_text(620, 1, 0xffffffff, "Boot failed. Please flash Nura again.");
+        for(size_t at=0;at<strlen(s->reason);at+=40) {
+            char line[41];snprintf(line,sizeof(line),"%.40s",s->reason+at);
+            centered_text(620+(int)(at/40)*40,2,0xffffffff,line);
+        }
         return;
     }
     centered_text(248, 3, 0xffffffff, "validloader");
@@ -229,10 +236,11 @@ static int usb_connected(void)
 static void control_state(struct state *s)
 {
     FILE *f=fopen("/run/validloader/ui-state","r");if(!f)return;
-    char line[192],mode[32]={0};int progress=0;
+    char line[192],mode[32]={0},error[160]={0};int progress=0;
     while(fgets(line,sizeof(line),f)) {
         if(!strncmp(line,"mode=",5)){snprintf(mode,sizeof(mode),"%.31s",line+5);mode[strcspn(mode,"\n")]=0;}
         if(!strncmp(line,"progress=",9))progress=atoi(line+9);
+        if(!strncmp(line,"error=",6)){snprintf(error,sizeof(error),"%.159s",line+6);error[strcspn(error,"\n")]=0;}
     }
     fclose(f);enum screen target=s->screen;
     if(!strcmp(mode,"flash"))target=FLASH_WAIT;
@@ -241,7 +249,10 @@ static void control_state(struct state *s)
     else if(!strcmp(mode,"flash-error"))target=FLASH_ERROR;
     if(progress<0)progress=0;
     if(progress>1000)progress=1000;
-    if(target!=s->screen || progress!=s->progress){s->screen=target;s->progress=progress;s->dirty=1;}
+    if(target!=s->screen || progress!=s->progress || (target==FLASH_ERROR && strcmp(error,s->reason))){
+        s->screen=target;s->progress=progress;s->dirty=1;
+        if(target==FLASH_ERROR)snprintf(s->reason,sizeof(s->reason),"%s",error);
+    }
 }
 static void save_ppm(const char *directory, const char *name)
 {
@@ -288,6 +299,13 @@ static int self_test(const char *directory)
     assert(key_event(&s, 99, 1, 1400) == NONE);
     open_menu(&s, "No verified Nura boot target configured"); render(&s);
     if (directory) save_ppm(directory, "menu");
+    s.screen=FLASH_WAIT;render(&s);if(directory)save_ppm(directory,"flash-waiting");
+    s.screen=FLASH_PROGRESS;s.progress=600;render(&s);
+    assert(canvas[639*WIDTH+200]==0xfff5f5f7 && canvas[639*WIDTH+600]==0xff303034);
+    if(directory)save_ppm(directory,"flash-progress");
+    s.screen=FLASH_DONE;s.progress=1000;render(&s);if(directory)save_ppm(directory,"flash-done");
+    s.screen=FLASH_ERROR;snprintf(s.reason,sizeof(s.reason),"Boot failed. Please flash Nura again.");
+    render(&s);if(directory)save_ppm(directory,"flash-error");
     puts("SERVICE_SELF_TEST=PASS centered pixels/key edges/held startup/repeat/drop/debounce/menu; synthetic only");
     return 0;
 }

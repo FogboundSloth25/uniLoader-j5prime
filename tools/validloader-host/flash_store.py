@@ -92,6 +92,8 @@ class Store:
         directory.mkdir(mode=0o700, exist_ok=True)
         record = read_json(directory / 'journal.json')
         if record:
+            if record['kernel_only'] != kernel_only:
+                raise ProtocolError('Resume installation mode differs')
             if record['state'] == 'committed' and active == {'id': identity, 'build': record['build']}:
                 return record
             if record['id'] != identity or record['kernel_only'] != kernel_only or record['base'] != active:

@@ -10,6 +10,7 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from flash_package import Package, ProtocolError, build
 from pfm_protocol import canonical, decode_json
@@ -75,6 +76,52 @@ def connect_wait(usb_path, timeout=120):
             last = e; time.sleep(.5)
     raise ProtocolError('USB device did not become ready: ' + str(last))
 
+def loader_options(args, package):
+    if not args.update_loader:
+        return
+    if 'loader' not in package.manifest['components']:
+        raise ProtocolError('Package has no replacement loader')
+    if not args.pfm_config or not args.programmer or not args.loader_receipt:
+        raise ProtocolError('--update-loader needs --pfm-config, --programmer and --loader-receipt')
+    if not args.pfm_config.is_file() or not args.programmer.is_file():
+        raise ProtocolError('PFM configuration or signed programmer is absent')
+    if args.loader_receipt.exists():
+        raise ProtocolError('Loader receipt exists. Inspect PFM status/readback before another BOOT write.')
+    if not Path(__file__).with_name('validloader-pfm.py').is_file():
+        raise ProtocolError('Authenticated PFM client is absent')
+
+def update_loader(args, package, connection):
+    # No automatic retry here: a missing acknowledgement cannot authorize a
+    # second raw BOOT write. The existing PFM receipt and wear policy govern it.
+    print('WARNING: replacing validloader in the BOOT partition through authenticated PFM.', file=sys.stderr)
+    with tempfile.TemporaryDirectory(prefix='validloader-boot-') as temporary:
+        image = Path(temporary) / 'boot.img'
+        with image.open('xb') as f:
+            for _, data in package.chunks('loader'):
+                f.write(data)
+            f.flush(); os.fsync(f.fileno())
+        connection.call('POST', 'mode', {'mode': 'pfm'})
+        ready = time.monotonic() + 15
+        while time.monotonic() < ready:
+            if connection.call('GET', 'status').get('pfm_ready'):
+                break
+            time.sleep(.25)
+        else:
+            raise ProtocolError('PFM listener did not become ready; no BOOT write attempted')
+        command = [sys.executable, str(Path(__file__).with_name('validloader-pfm.py')),
+                   '--config', str(args.pfm_config), '--programmer', str(args.programmer),
+                   '--usb-path', connection.device['usb_path'], '--transport', 'usb-ecm', '--yes',
+                   'write', '--partition', 'BOOT', '--input', str(image), '--receipt', str(args.loader_receipt),
+                   '--pad-to-sector']
+        result = subprocess.run(command, check=True, capture_output=True, text=True)
+        receipt = json.loads(args.loader_receipt.read_text())
+        if receipt.get('state') != 'verified':
+            raise ProtocolError('PFM did not confirm verified BOOT; inspect receipt and device status')
+        if result.stderr:
+            print(result.stderr.rstrip(), file=sys.stderr)
+        connection.call('POST', 'mode', {'mode': 'flash'})
+        return receipt
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--usb-path'); p.add_argument('--json', action='store_true')
@@ -89,6 +136,10 @@ def main():
         flash.add_argument('--kernel-only', action='store_true')
         flash.add_argument('--erase-userdata', action='store_true')
         flash.add_argument('--allow-unsigned', action='store_true', help='Requires physical VolUp+VolDown for this package')
+        flash.add_argument('--update-loader', action='store_true', help='Explicitly replace BOOT through authenticated PFM after installing Nura')
+        flash.add_argument('--pfm-config', type=Path)
+        flash.add_argument('--programmer', type=Path)
+        flash.add_argument('--loader-receipt', type=Path)
     reset = sub.add_parser('factory-reset'); reset.add_argument('--yes-erase-user-data', action='store_true')
     pack = sub.add_parser('pack')
     for name in ['kernel', 'initramfs', 'dtb', 'rootfs', 'signing-key', 'out', 'provenance']:
@@ -113,9 +164,11 @@ def main():
         package = Package(a.package, a.key, bypass=a.allow_unsigned)
         try:
             package.verify()
+            loader_options(a, package)
             if 'loader' in package.manifest['components']:
-                print('WARNING: this package contains a replacement validloader BOOT image.\n'
-                      'It will NOT be written as part of the rootfs update. Use authenticated PFM explicitly.', file=sys.stderr)
+                print('WARNING: this package contains a replacement validloader BOOT image. ' +
+                      ('BOOT will be replaced through authenticated PFM after the system is verified.' if a.update_loader else
+                       'Use --update-loader with PFM credentials to install it.'), file=sys.stderr)
             c = connect_wait(a.usb_path)
             c.call('POST', 'mode', {'mode': 'flash'})
             begin = {'manifest': base64.b64encode(package.raw).decode(),
@@ -146,6 +199,8 @@ def main():
             result = c.call('POST', 'commit', {})
             if not a.json:
                 print('\nFlash verified successfully.', file=sys.stderr)
+            if a.update_loader:
+                result['loader'] = update_loader(a, package, c)
         finally:
             package.close()
     else:

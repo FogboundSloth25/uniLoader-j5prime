@@ -39,7 +39,8 @@ class Controller:
     def status(self):
         return {'protocol': 1, 'mode': self.mode, 'progress': self.progress,
                 'error': self.error, 'transaction': self.transaction,
-                'modes': ['boot', 'flash', 'pfm'], 'storage_auth': 'PFM unchanged'}
+                'modes': ['boot', 'flash', 'pfm'], 'storage_auth': 'PFM unchanged',
+                'pfm_ready': self.mode == 'pfm' and (RUN / 'pfm/network-ready').is_file()}
 
     def busy(self):
         return (RUN / 'pfm-busy').exists()
