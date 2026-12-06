@@ -7,6 +7,12 @@ on:
       - "tools/validloader-host/validloader.py"
       - "experiments/on5xelte-service/validloader-service.c"
       - "scripts/ci/on5xelte-kexec-tools.py"
+      - "scripts/ci/on5xelte-mkfs-runtime.py"
+      - "experiments/on5xelte-service/mkfs-runtime-lock.json"
+      - "scripts/ci/on5xelte-nura*"
+      - "scripts/ci/on5xelte-legacy-kexec-qemu.py"
+      - "experiments/on5xelte-service/nura*"
+      - "experiments/on5xelte-service/config.fragment"
       - ".github/workflows/on5xelte-flash.yml"
   workflow_dispatch:
     inputs:
@@ -34,6 +40,7 @@ jobs:
           python3 tools/validloader-host/flash-network-test.py > dist/flash/network.json
           python3 scripts/ci/on5xelte-service-native.py --out dist/flash/service
           python3 scripts/ci/on5xelte-kexec-tools.py
+          python3 scripts/ci/on5xelte-mkfs-runtime.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -52,7 +59,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential gcc-aarch64-linux-gnu libc6-dev-arm64-cross flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-user-static binfmt-support kpartx e2fsprogs util-linux python3
+          sudo apt-get install -y --no-install-recommends build-essential gcc-aarch64-linux-gnu libc6-dev-arm64-cross flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-user-static qemu-system-arm binfmt-support kpartx e2fsprogs util-linux cpio python3
           sudo update-binfmts --enable qemu-aarch64
       - name: Build distinct Nura kernel and ready ext4 rootfs
         run: python3 scripts/ci/on5xelte-nura-build.py --service-run '${{ inputs.service_run }}'

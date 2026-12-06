@@ -68,6 +68,8 @@ class Controller:
             raise ProtocolError('Invalid begin declaration')
         if type(value['kernel_only']) is not bool or type(value['erase_userdata']) is not bool:
             raise ProtocolError('Invalid installation flags')
+        if not isinstance(value['manifest'], str) or not isinstance(value['signature'], str):
+            raise ProtocolError('Manifest and signature must be Base64 strings')
         raw = base64.b64decode(value['manifest'], validate=True)
         signature = base64.b64decode(value['signature'], validate=True)
         bypass = self.bypass_id == digest(raw)
@@ -76,7 +78,14 @@ class Controller:
             (RUN / 'signature-bypass-armed').unlink()
             if 0 <= time.monotonic() - token <= 60:
                 self.bypass_id = digest(raw); bypass = True
-        validate_manifest(raw, signature, self.runtime.key, bypass=bypass)
+        manifest = validate_manifest(raw, signature, self.runtime.key, bypass=bypass)
+        if value['kernel_only'] and value['erase_userdata']:
+            raise ProtocolError('Kernel-only update cannot format USERDATA')
+        names = ['kernel', 'initramfs', 'dtb'] + ([] if value['kernel_only'] else ['rootfs'])
+        needed = sum(manifest['components'][n]['size'] for n in names) + (64 << 20)
+        from flash_runtime import SECTORS
+        if needed > SECTORS * 512 - (256 << 20):
+            raise ProtocolError('Package cannot fit USERDATA; no formatting performed')
         store = self.runtime.mount(writable=True, erase=value['erase_userdata'])
         try:
             result = store.begin(raw, signature, value['kernel_only'], bypass=bypass)

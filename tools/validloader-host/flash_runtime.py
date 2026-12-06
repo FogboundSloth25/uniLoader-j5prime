@@ -40,30 +40,47 @@ class Runtime:
         if Path('/run/validloader/pfm-active').exists():
             raise ProtocolError('PFM owns storage')
         mode = self.mounted()
+        if erase and not writable:
+            raise ProtocolError('Formatting requires writable storage')
         if writable:
             health_guard()
-            if mode:
-                self.detach()
-            for node in ['/dev/mmcblk0', str(NODE)]:
-                subprocess.run(['blockdev', '--setrw', node], check=True, timeout=10)
-        MOUNT.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if erase:
-            if not writable:
-                raise ProtocolError('Formatting requires writable storage')
-            subprocess.run(['mkfs.ext4', '-F', '-L', 'NURA', str(NODE)], check=True, timeout=180)
-        if not self.mounted():
-            options = 'rw,nosuid,nodev' if writable else 'ro,noload,nosuid,nodev'
-            subprocess.run(['mount', '-t', 'ext4', '-o', options, str(NODE), str(MOUNT)], check=True, timeout=30)
-        if writable:
-            self.store.acquire()
+        try:
+            if writable:
+                if mode:
+                    self.detach()
+                for node in ['/dev/mmcblk0', str(NODE)]:
+                    subprocess.run(['blockdev', '--setrw', node], check=True, timeout=10)
+            MOUNT.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if erase:
+                subprocess.run(['mkfs.ext4', '-F', '-m', '0', '-L', 'NURA',
+                                '-E', 'nodiscard,lazy_itable_init=0,lazy_journal_init=0', str(NODE)],
+                               check=True, timeout=300)
+            if not self.mounted():
+                options = 'rw,nosuid,nodev' if writable else 'ro,noload,nosuid,nodev'
+                subprocess.run(['mount', '-t', 'ext4', '-o', options, str(NODE), str(MOUNT)], check=True, timeout=30)
+            if writable:
+                self.store.acquire()
+        except BaseException as error:
+            if writable:
+                try:
+                    self.detach()
+                except BaseException as cleanup:
+                    error.add_note('Storage read-only cleanup failed: ' + str(cleanup))
+            raise
         return self.store
 
     def detach(self):
         self.store.release()
         if self.mounted():
             subprocess.run(['umount', str(MOUNT)], check=True, timeout=30)
+        errors = []
         for node in [str(NODE), '/dev/mmcblk0']:
-            subprocess.run(['blockdev', '--setro', node], check=True, timeout=10)
+            try:
+                subprocess.run(['blockdev', '--setro', node], check=True, timeout=10)
+            except subprocess.SubprocessError as error:
+                errors.append(str(error))
+        if errors:
+            raise ProtocolError('Storage read-only cleanup failed: ' + '; '.join(errors))
 
     def installed(self):
         store = self.mount()

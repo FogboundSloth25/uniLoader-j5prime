@@ -20,7 +20,7 @@ def devices():
         try:
             if (path / 'idVendor').read_text().strip() != '1d6b' or (path / 'idProduct').read_text().strip() != '0104':
                 continue
-            if not (path / 'product').read_text().strip().startswith('validloader'):
+            if 'validloader' not in (path / 'product').read_text().strip():
                 continue
             for interface in Path('/sys/bus/usb/devices').glob(path.name + ':*/net/*'):
                 rows.append({'usb_path': path.name, 'interface': interface.name})
@@ -48,7 +48,7 @@ class Connection:
 
     def call(self, method, path, data=None, binary=False):
         body = data if binary else canonical(data) if data is not None else None
-        c = http.client.HTTPConnection('172.31.57.2', 45874, timeout=30,
+        c = http.client.HTTPConnection('172.31.57.2', 45874, timeout=300 if path == 'commit' else 30,
                                        source_address=('172.31.57.1', 0))
         try:
             c.connect()

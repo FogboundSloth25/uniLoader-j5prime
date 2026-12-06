@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import tarfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 E = ROOT / 'experiments/on5xelte-service'
@@ -60,11 +61,42 @@ def main():
             raise SystemExit('Required Nura kernel option did not resolve: ' + symbol)
     run([*make, '-j2', 'Image', 'modules'])
     run([*make, 'INSTALL_MOD_PATH=' + str(out / 'kernel-root'), 'modules_install'])
+    for link in (out / 'kernel-root/lib/modules').glob('*/*'):
+        if link.name in ['build', 'source'] and link.is_symlink():
+            link.unlink()
     shutil.copy2(linux / 'arch/arm64/boot/Image', out / 'Image')
     shutil.copy2(linux / '.config', out / 'kernel.config')
     shutil.copy2(base / 'phone-service/on5xelte-service.dtb', out / 'on5xelte.dtb')
     release = subprocess.check_output([*map(str, make), '-s', 'kernelrelease'], text=True).strip()
     (out / 'kernel.release').write_text(release + '\n')
+    # Consume only a passing static-tool artifact tied to this exact revision.
+    tool_name = 'on5xelte-flash-tests-' + head
+    deadline = time.monotonic() + 180
+    selected = None
+    while time.monotonic() < deadline:
+        rows = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/artifacts?name={tool_name}']))['artifacts']
+        for row in rows:
+            if row['expired'] or row['workflow_run']['head_sha'] != head:
+                continue
+            info = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/' + str(row['workflow_run']['id'])]))
+            if info['conclusion'] == 'success':
+                selected = row; break
+        if selected:
+            break
+        time.sleep(3)
+    if not selected:
+        raise SystemExit('Passing pinned static kexec artifact did not become available')
+    tools = build / 'qualified-tools'; tools.mkdir()
+    run(['gh', 'run', 'download', selected['workflow_run']['id'], '--repo', repo, '--name', tool_name, '--dir', tools])
+    binaries = list(tools.rglob('kexec'))
+    if len(binaries) != 1:
+        raise SystemExit('Expected one qualified static kexec binary')
+    binary = binaries[0]
+    proof = json.loads((binary.parent / 'provenance.json').read_text())
+    if proof['source'] != '12469cc6e39de77bb31e1dadfbd10c5d0282d45b' or hashlib.sha256(binary.read_bytes()).hexdigest() != proof['binary_sha256']:
+        raise SystemExit('Static kexec provenance differs')
+    run(['python3', ROOT / 'scripts/ci/on5xelte-legacy-kexec-qemu.py', '--service', base,
+         '--target-image', out / 'Image', '--kexec', binary, '--out', out / 'legacy-kexec-qemu'])
     pmb_path, aports = build / 'pmbootstrap', build / 'pmaports'
     # Resolve current official edge for this new release, then pin its identities.
     pmb_commit = git_checkout('https://gitlab.nura.eco/nura/pmbootstrap.git', pmb_path, 'main')
@@ -122,6 +154,7 @@ build() { devicepkg_build "$startdir" "$pkgname"; }
 package() { devicepkg_package "$startdir" "$pkgname"; }
 sha512sums="''' + hashlib.sha512(deviceinfo.encode()).hexdigest() + '''  deviceinfo"
 ''')
+    (build / 'pmb-work').mkdir(mode=0o700)
     cfg = build / 'pmbootstrap.cfg'
     cfg.write_text(f'''[pmbootstrap]
 aports = {aports}
@@ -183,7 +216,14 @@ ui_extras = False
                   'initial_user': 'user', 'initial_password': '147147', 'SSH': 'disabled; user may enable',
                   'hardware_qualified': False}
     (out / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
-    checksums = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in out.iterdir() if p.is_file()}
+    checksums = {}
+    for path in out.iterdir():
+        if path.is_file():
+            h = hashlib.sha256()
+            with path.open('rb') as f:
+                while data := f.read(4 << 20):
+                    h.update(data)
+            checksums[path.name] = h.hexdigest()
     (out / 'SHA256SUMS').write_text(''.join(h + '  ' + n + '\n' for n, h in sorted(checksums.items())))
 
 if __name__ == '__main__':

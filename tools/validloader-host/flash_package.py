@@ -43,6 +43,8 @@ def validate_manifest(raw, signature, public_key, bypass=False):
         raise ProtocolError('Invalid signature length')
     if set(m) != {'format', 'board', 'arch', 'channel', 'build', 'state_schema', 'components', 'provenance'}:
         raise ProtocolError('Unknown or missing manifest field')
+    integer(m['format'], 1, 1)
+    integer(m['state_schema'], 1, 1)
     if (m['format'], m['board'], m['arch'], m['channel'], m['state_schema']) != (1, 'samsung,on5xelte', 'aarch64', 'edge', 1):
         raise ProtocolError('Unsupported format, board, architecture, channel or state schema')
     if not isinstance(m['build'], str) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9._-]{0,79}', m['build']):
@@ -82,6 +84,8 @@ class Package:
             if len(names) != len(set(names)) or not 6 <= len(names) <= 7:
                 raise ProtocolError('Duplicate, missing or extra ZIP entries')
             for e in self.zip.infolist():
+                if e.orig_filename != e.filename or '\x00' in e.orig_filename:
+                    raise ProtocolError('Ambiguous ZIP filename')
                 if e.flag_bits & 1 or e.is_dir() or e.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                     raise ProtocolError('Unsupported ZIP entry')
                 mode = e.external_attr >> 16

@@ -1,0 +1,625 @@
+{
+  "read_date": "2026-12-06",
+  "arch": "aarch64",
+  "repository": "Alpine v3.24 main",
+  "apkindex": {
+    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/APKINDEX.tar.gz",
+    "bytes": 529929,
+    "sha256": "cb57308eaa88183bc749909119e2668620aec124b743f11fbeeb964e46030a78",
+    "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+    "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+    "signature_verified": true,
+    "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+    "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable"
+  },
+  "packages": [
+    {
+      "file": "e2fsprogs-1.47.4-r0.apk",
+      "package": "e2fsprogs",
+      "version": "1.47.4-r0",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/e2fsprogs-1.47.4-r0.apk",
+      "bytes": 184461,
+      "sha256": "52fd401e79ce6b0ff7648733ba4de3135083cd0132543534e72106e7ea767a00",
+      "dependencies": [
+        "so:libblkid.so.1",
+        "so:libc.musl-aarch64.so.1",
+        "so:libcom_err.so.2",
+        "so:libe2p.so.2",
+        "so:libext2fs.so.2",
+        "so:libuuid.so.1"
+      ],
+      "provides": [
+        "cmd:e2fsck=1.47.4-r0",
+        "cmd:fsck.ext2=1.47.4-r0",
+        "cmd:fsck.ext3=1.47.4-r0",
+        "cmd:fsck.ext4=1.47.4-r0",
+        "cmd:mke2fs=1.47.4-r0",
+        "cmd:mkfs.ext2=1.47.4-r0",
+        "cmd:mkfs.ext3=1.47.4-r0",
+        "cmd:mkfs.ext4=1.47.4-r0"
+      ],
+      "aports_commit": "8683a6972cb245fbbdb535dad6435a9930bb9374",
+      "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "signature_verified": true,
+      "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+      "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable",
+      "pkginfo": {
+        "pkgname": [
+          "e2fsprogs"
+        ],
+        "pkgver": [
+          "1.47.4-r0"
+        ],
+        "pkgdesc": [
+          "Standard Ext2/3/4 filesystem utilities"
+        ],
+        "url": [
+          "https://e2fsprogs.sourceforge.net/"
+        ],
+        "builddate": [
+          "1773905192"
+        ],
+        "packager": [
+          "Unknown"
+        ],
+        "size": [
+          "482946"
+        ],
+        "arch": [
+          "aarch64"
+        ],
+        "origin": [
+          "e2fsprogs"
+        ],
+        "commit": [
+          "8683a6972cb245fbbdb535dad6435a9930bb9374"
+        ],
+        "maintainer": [
+          "Natanael Copa <ncopa@alpinelinux.org>"
+        ],
+        "license": [
+          "GPL-2.0-or-later AND LGPL-2.0-or-later AND BSD-3-Clause AND MIT"
+        ],
+        "provides": [
+          "cmd:e2fsck=1.47.4-r0",
+          "cmd:fsck.ext2=1.47.4-r0",
+          "cmd:fsck.ext3=1.47.4-r0",
+          "cmd:fsck.ext4=1.47.4-r0",
+          "cmd:mke2fs=1.47.4-r0",
+          "cmd:mkfs.ext2=1.47.4-r0",
+          "cmd:mkfs.ext3=1.47.4-r0",
+          "cmd:mkfs.ext4=1.47.4-r0"
+        ],
+        "depend": [
+          "so:libblkid.so.1",
+          "so:libc.musl-aarch64.so.1",
+          "so:libcom_err.so.2",
+          "so:libe2p.so.2",
+          "so:libext2fs.so.2",
+          "so:libuuid.so.1"
+        ],
+        "datahash": [
+          "bcdde0313f991b135861b2cb3d58bda6bf928eeafbacf0468c571443949f9543"
+        ]
+      },
+      "datahash_verified": true,
+      "apkindex_identity": "Q1xFnL6G5Mg5/8lajRfFAmmKgALEg=",
+      "native_apk_verify": true
+    },
+    {
+      "file": "e2fsprogs-libs-1.47.4-r0.apk",
+      "package": "e2fsprogs-libs",
+      "version": "1.47.4-r0",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/e2fsprogs-libs-1.47.4-r0.apk",
+      "bytes": 216701,
+      "sha256": "52124971ae397d599aadd79263fcd68fc9e271922ccf8185b124f35fe24c60c8",
+      "dependencies": [
+        "so:libc.musl-aarch64.so.1",
+        "so:libcom_err.so.2"
+      ],
+      "provides": [
+        "so:libe2p.so.2=2.3",
+        "so:libext2fs.so.2=2.4",
+        "so:libss.so.2=2.0"
+      ],
+      "aports_commit": "8683a6972cb245fbbdb535dad6435a9930bb9374",
+      "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "signature_verified": true,
+      "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+      "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable",
+      "pkginfo": {
+        "pkgname": [
+          "e2fsprogs-libs"
+        ],
+        "pkgver": [
+          "1.47.4-r0"
+        ],
+        "pkgdesc": [
+          "Standard Ext2/3/4 filesystem utilities (libraries)"
+        ],
+        "url": [
+          "https://e2fsprogs.sourceforge.net/"
+        ],
+        "builddate": [
+          "1773905192"
+        ],
+        "packager": [
+          "Unknown"
+        ],
+        "size": [
+          "599168"
+        ],
+        "arch": [
+          "aarch64"
+        ],
+        "origin": [
+          "e2fsprogs"
+        ],
+        "commit": [
+          "8683a6972cb245fbbdb535dad6435a9930bb9374"
+        ],
+        "maintainer": [
+          "Natanael Copa <ncopa@alpinelinux.org>"
+        ],
+        "license": [
+          "GPL-2.0-or-later AND LGPL-2.0-or-later AND BSD-3-Clause AND MIT"
+        ],
+        "provides": [
+          "so:libe2p.so.2=2.3",
+          "so:libext2fs.so.2=2.4",
+          "so:libss.so.2=2.0"
+        ],
+        "depend": [
+          "so:libc.musl-aarch64.so.1",
+          "so:libcom_err.so.2"
+        ],
+        "datahash": [
+          "f64e4b7376b9653123f9a108a9e7ee67b50740d8775a1a45d74d750f763e190d"
+        ]
+      },
+      "datahash_verified": true,
+      "apkindex_identity": "Q13aRbORYNvPbK6EdK9/4WZ7H53T4=",
+      "native_apk_verify": true
+    },
+    {
+      "file": "libblkid-2.42.3-r1.apk",
+      "package": "libblkid",
+      "version": "2.42.3-r1",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libblkid-2.42.3-r1.apk",
+      "bytes": 97097,
+      "sha256": "9d0f24976c575c53c12526b6e078edf34c980c153bc8e5f1c1053cbece5b8cfa",
+      "dependencies": [
+        "so:libc.musl-aarch64.so.1",
+        "so:libeconf.so.0"
+      ],
+      "provides": [
+        "so:libblkid.so.1=1.1.0"
+      ],
+      "aports_commit": "d98c55af59055e6ca60fbe36e171546918709965",
+      "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "signature_verified": true,
+      "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+      "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable",
+      "pkginfo": {
+        "pkgname": [
+          "libblkid"
+        ],
+        "pkgver": [
+          "2.42.3-r1"
+        ],
+        "pkgdesc": [
+          "Block device identification library from util-linux"
+        ],
+        "url": [
+          "https://git.kernel.org/cgit/utils/util-linux/util-linux.git"
+        ],
+        "builddate": [
+          "1788613309"
+        ],
+        "packager": [
+          "Unknown"
+        ],
+        "size": [
+          "265064"
+        ],
+        "arch": [
+          "aarch64"
+        ],
+        "origin": [
+          "util-linux"
+        ],
+        "commit": [
+          "d98c55af59055e6ca60fbe36e171546918709965"
+        ],
+        "maintainer": [
+          "Natanael Copa <ncopa@alpinelinux.org>"
+        ],
+        "license": [
+          "LGPL-2.1-or-later"
+        ],
+        "provides": [
+          "so:libblkid.so.1=1.1.0"
+        ],
+        "depend": [
+          "so:libc.musl-aarch64.so.1",
+          "so:libeconf.so.0"
+        ],
+        "datahash": [
+          "053be0436a12d24fd0bcddbe5c401de32ff00c6bd125a8a54b5537dd2d43ac83"
+        ]
+      },
+      "datahash_verified": true,
+      "apkindex_identity": "Q1v0pQIphzK5s0T7f5OR4sJDLwgzI=",
+      "native_apk_verify": true
+    },
+    {
+      "file": "libcom_err-1.47.4-r0.apk",
+      "package": "libcom_err",
+      "version": "1.47.4-r0",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcom_err-1.47.4-r0.apk",
+      "bytes": 6577,
+      "sha256": "a75b5955ff57046e33fc2842cfe466dc77d8e68305d5c86c6646b38a069490a2",
+      "dependencies": [
+        "so:libc.musl-aarch64.so.1"
+      ],
+      "provides": [
+        "so:libcom_err.so.2=2.1"
+      ],
+      "aports_commit": "8683a6972cb245fbbdb535dad6435a9930bb9374",
+      "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "signature_verified": true,
+      "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+      "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable",
+      "pkginfo": {
+        "pkgname": [
+          "libcom_err"
+        ],
+        "pkgver": [
+          "1.47.4-r0"
+        ],
+        "pkgdesc": [
+          "Common error description library"
+        ],
+        "url": [
+          "https://e2fsprogs.sourceforge.net/"
+        ],
+        "builddate": [
+          "1773905192"
+        ],
+        "packager": [
+          "Unknown"
+        ],
+        "size": [
+          "67320"
+        ],
+        "arch": [
+          "aarch64"
+        ],
+        "origin": [
+          "e2fsprogs"
+        ],
+        "commit": [
+          "8683a6972cb245fbbdb535dad6435a9930bb9374"
+        ],
+        "maintainer": [
+          "Natanael Copa <ncopa@alpinelinux.org>"
+        ],
+        "license": [
+          "GPL-2.0-or-later AND LGPL-2.0-or-later AND BSD-3-Clause AND MIT"
+        ],
+        "provides": [
+          "so:libcom_err.so.2=2.1"
+        ],
+        "depend": [
+          "so:libc.musl-aarch64.so.1"
+        ],
+        "datahash": [
+          "ea474ae9b855bd6a4a2d52f295dd457cf50c3b02b32fe982b49b52b41f05729a"
+        ]
+      },
+      "datahash_verified": true,
+      "apkindex_identity": "Q1SFJf5C4Zg5AwT77WolxGkRLj06M=",
+      "native_apk_verify": true
+    },
+    {
+      "file": "libeconf-0.8.3-r0.apk",
+      "package": "libeconf",
+      "version": "0.8.3-r0",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libeconf-0.8.3-r0.apk",
+      "bytes": 27259,
+      "sha256": "cf0899d49ded0a6891e3cdf1b37887f2ecd77293afe1d8f3cb8937763c83f183",
+      "dependencies": [
+        "so:libc.musl-aarch64.so.1"
+      ],
+      "provides": [
+        "cmd:econftool=0.8.3-r0",
+        "so:libeconf.so.0=0.8.3"
+      ],
+      "aports_commit": "62db33049768522f381410614d59c7d732f72c3a",
+      "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "signature_verified": true,
+      "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+      "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable",
+      "pkginfo": {
+        "pkgname": [
+          "libeconf"
+        ],
+        "pkgver": [
+          "0.8.3-r0"
+        ],
+        "pkgdesc": [
+          "Enhanced Config File Parser"
+        ],
+        "url": [
+          "https://github.com/openSUSE/libeconf"
+        ],
+        "builddate": [
+          "1769107615"
+        ],
+        "packager": [
+          "Unknown"
+        ],
+        "size": [
+          "135168"
+        ],
+        "arch": [
+          "aarch64"
+        ],
+        "origin": [
+          "libeconf"
+        ],
+        "commit": [
+          "62db33049768522f381410614d59c7d732f72c3a"
+        ],
+        "maintainer": [
+          "Natanael Copa <ncopa@alpinelinux.org>"
+        ],
+        "license": [
+          "MIT"
+        ],
+        "provides": [
+          "cmd:econftool=0.8.3-r0",
+          "so:libeconf.so.0=0.8.3"
+        ],
+        "depend": [
+          "so:libc.musl-aarch64.so.1"
+        ],
+        "datahash": [
+          "cde6bcf845f7aa3fac46dd02c3cebc96f871342549cdfca15962224de22cc216"
+        ]
+      },
+      "datahash_verified": true,
+      "apkindex_identity": "Q1Eaq8MdffqVIRD9EtBavIZ5eJqSI=",
+      "native_apk_verify": true
+    },
+    {
+      "file": "libuuid-2.42.3-r1.apk",
+      "package": "libuuid",
+      "version": "2.42.3-r1",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libuuid-2.42.3-r1.apk",
+      "bytes": 15385,
+      "sha256": "9ce20c7ffe2ccaa7c321893c10564abbca13c3f2edb82f60a35f1f68e004f86c",
+      "dependencies": [
+        "so:libc.musl-aarch64.so.1"
+      ],
+      "provides": [
+        "so:libuuid.so.1=1.3.0"
+      ],
+      "aports_commit": "d98c55af59055e6ca60fbe36e171546918709965",
+      "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "signature_verified": true,
+      "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+      "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable",
+      "pkginfo": {
+        "pkgname": [
+          "libuuid"
+        ],
+        "pkgver": [
+          "2.42.3-r1"
+        ],
+        "pkgdesc": [
+          "DCE compatible Universally Unique Identifier library"
+        ],
+        "url": [
+          "https://git.kernel.org/cgit/utils/util-linux/util-linux.git"
+        ],
+        "builddate": [
+          "1788613309"
+        ],
+        "packager": [
+          "Unknown"
+        ],
+        "size": [
+          "67544"
+        ],
+        "arch": [
+          "aarch64"
+        ],
+        "origin": [
+          "util-linux"
+        ],
+        "commit": [
+          "d98c55af59055e6ca60fbe36e171546918709965"
+        ],
+        "maintainer": [
+          "Natanael Copa <ncopa@alpinelinux.org>"
+        ],
+        "license": [
+          "BSD-3-Clause"
+        ],
+        "provides": [
+          "so:libuuid.so.1=1.3.0"
+        ],
+        "depend": [
+          "so:libc.musl-aarch64.so.1"
+        ],
+        "datahash": [
+          "ba8b3949ccfa6cd6d260e1a4ee7ead3718efb37b18c87251ce9cd59f70c626a0"
+        ]
+      },
+      "datahash_verified": true,
+      "apkindex_identity": "Q1LKMmQqcKc24+HxRtpDpV4z9SEMY=",
+      "native_apk_verify": true
+    },
+    {
+      "file": "musl-1.2.6-r3.apk",
+      "package": "musl",
+      "version": "1.2.6-r3",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/musl-1.2.6-r3.apk",
+      "bytes": 417730,
+      "sha256": "2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5",
+      "dependencies": [],
+      "provides": [
+        "so:libc.musl-aarch64.so.1=1"
+      ],
+      "aports_commit": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e",
+      "signature_key": "alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "signature_key_sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
+      "signature_verified": true,
+      "signature_algorithm": "APK v2 RSA-SHA1 PKCS#1 v1.5",
+      "verification_method": "Retained strict DER/RSA encoded-message verifier; host OpenSSL SHA1 verification unavailable",
+      "pkginfo": {
+        "pkgname": [
+          "musl"
+        ],
+        "pkgver": [
+          "1.2.6-r3"
+        ],
+        "pkgdesc": [
+          "the musl c library (libc) implementation"
+        ],
+        "url": [
+          "https://musl.libc.org/"
+        ],
+        "builddate": [
+          "1792597816"
+        ],
+        "packager": [
+          "Unknown"
+        ],
+        "size": [
+          "723480"
+        ],
+        "arch": [
+          "aarch64"
+        ],
+        "origin": [
+          "musl"
+        ],
+        "commit": [
+          "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e"
+        ],
+        "maintainer": [
+          "Natanael Copa <ncopa@alpinelinux.org>"
+        ],
+        "license": [
+          "MIT"
+        ],
+        "provides": [
+          "so:libc.musl-aarch64.so.1=1"
+        ],
+        "datahash": [
+          "a923bd7f48b2a5d9aa9a3c51158bf967c36403dce1045e8eab148da096fa4981"
+        ]
+      },
+      "datahash_verified": true,
+      "apkindex_identity": "Q1LxWdAiUjx6a3hymmYymFy3cU++Y=",
+      "native_apk_verify": true
+    }
+  ],
+  "addition_packages": [
+    "e2fsprogs-1.47.4-r0.apk",
+    "e2fsprogs-libs-1.47.4-r0.apk",
+    "libblkid-2.42.3-r1.apk",
+    "libcom_err-1.47.4-r0.apk",
+    "libeconf-0.8.3-r0.apk",
+    "libuuid-2.42.3-r1.apk"
+  ],
+  "retained_runtime_providers": [
+    {
+      "package": "musl",
+      "version": "1.2.6-r3",
+      "sha256": "2e17864102278d9049c3a56f1bceed9e8cf287065617e579325123443daed8a5",
+      "same_as_existing_PFM_runtime": true
+    }
+  ],
+  "addition_download_bytes": 547480,
+  "formatter": {
+    "formatter_path": "sbin/mke2fs",
+    "formatter_sha256": "3677d24ae90aebe408167c0e91e0778932000144c3c40221919b875e3f82610e",
+    "formatter_config": "etc/mke2fs.conf",
+    "formatter_config_sha256": "c998d64f9b58c2235186f8ee75ba602d1fdb2991d94695fd687ab0e8096b6727",
+    "needed": [
+      "libext2fs.so.2",
+      "libcom_err.so.2",
+      "libblkid.so.1",
+      "libuuid.so.1",
+      "libe2p.so.2",
+      "libc.musl-aarch64.so.1"
+    ],
+    "resolved": {
+      "libext2fs.so.2": "usr/lib/libext2fs.so.2",
+      "libcom_err.so.2": "usr/lib/libcom_err.so.2",
+      "libblkid.so.1": "usr/lib/libblkid.so.1",
+      "libuuid.so.1": "usr/lib/libuuid.so.1",
+      "libe2p.so.2": "usr/lib/libe2p.so.2",
+      "libc.musl-aarch64.so.1": "lib/libc.musl-aarch64.so.1"
+    },
+    "all_elf_dependencies": {
+      "sbin/e2fsck": [
+        "libext2fs.so.2",
+        "libcom_err.so.2",
+        "libblkid.so.1",
+        "libuuid.so.1",
+        "libe2p.so.2",
+        "libc.musl-aarch64.so.1"
+      ],
+      "sbin/mke2fs": [
+        "libext2fs.so.2",
+        "libcom_err.so.2",
+        "libblkid.so.1",
+        "libuuid.so.1",
+        "libe2p.so.2",
+        "libc.musl-aarch64.so.1"
+      ],
+      "lib/ld-musl-aarch64.so.1": [],
+      "usr/lib/libe2p.so.2.3": [
+        "libc.musl-aarch64.so.1"
+      ],
+      "usr/lib/libext2fs.so.2.4": [
+        "libcom_err.so.2",
+        "libc.musl-aarch64.so.1"
+      ],
+      "usr/lib/libss.so.2.0": [
+        "libcom_err.so.2",
+        "libc.musl-aarch64.so.1"
+      ],
+      "usr/lib/libblkid.so.1.1.0": [
+        "libeconf.so.0",
+        "libc.musl-aarch64.so.1"
+      ],
+      "usr/lib/libcom_err.so.2.1": [
+        "libc.musl-aarch64.so.1"
+      ],
+      "usr/lib/libeconf.so.0.8.3": [
+        "libc.musl-aarch64.so.1"
+      ],
+      "usr/lib/libuuid.so.1.3.0": [
+        "libc.musl-aarch64.so.1"
+      ],
+      "usr/bin/econftool": [
+        "libeconf.so.0",
+        "libc.musl-aarch64.so.1"
+      ]
+    },
+    "missing_elf_dependencies": [],
+    "target_binaries_executed": false
+  },
+  "purpose": "Authenticated ARM64 ext4 formatter inputs; target execution must pass Actions"
+}
