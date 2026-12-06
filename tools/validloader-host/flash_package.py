@@ -35,7 +35,7 @@ def validate_manifest(raw, signature, public_key, bypass=False):
     if len(raw) > MAX_MANIFEST:
         raise ProtocolError('Manifest too large')
     m = decode_json(raw)
-    if canonical(m) != raw:
+    if not isinstance(m, dict) or canonical(m) != raw:
         raise ProtocolError('Manifest must use canonical JSON')
     if not bypass:
         ed25519_verify(DOMAIN + raw, signature, public_key)

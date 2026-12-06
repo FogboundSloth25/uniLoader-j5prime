@@ -35,7 +35,11 @@ def main():
     metadata = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{a.service_run}']))
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     if metadata['conclusion'] != 'success':
-        raise SystemExit('Service prerequisite must be successful')
+        jobs = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{a.service_run}/jobs']))
+        same_run = a.service_run == os.environ.get('GITHUB_RUN_ID')
+        qualified = any(j['name'] == 'service' and j['conclusion'] == 'success' for j in jobs['jobs'])
+        if not same_run or not qualified:
+            raise SystemExit('Service prerequisite must be successful')
     service_head = metadata['head_sha']
     run(['git', 'fetch', '--depth=1', 'origin', service_head])
     run(['git', 'diff', '--exit-code', service_head, head, '--', 'experiments/on5xelte-service/config.fragment',

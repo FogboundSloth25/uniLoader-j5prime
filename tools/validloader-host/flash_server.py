@@ -169,6 +169,8 @@ def handler(controller):
         def do_POST(self):
             try:
                 value = decode_json(self.body(MAX_MANIFEST * 2))
+                if not isinstance(value, dict):
+                    raise ProtocolError('Request must be a JSON object')
                 if self.path == '/v1/mode' and set(value) == {'mode'}:
                     result = controller.change_mode(value['mode'])
                 elif self.path == '/v1/begin':

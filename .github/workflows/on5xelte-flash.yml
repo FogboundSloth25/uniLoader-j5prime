@@ -1,5 +1,12 @@
 name: J5 Prime Flash and Nura edge
 on:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - "tools/validloader-host/flash*"
+      - "tools/validloader-host/validloader.py"
+      - "scripts/ci/on5xelte-kexec-tools.py"
+      - ".github/workflows/on5xelte-flash.yml"
   workflow_dispatch:
     inputs:
       service_run:

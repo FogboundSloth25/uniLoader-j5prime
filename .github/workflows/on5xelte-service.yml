@@ -53,3 +53,25 @@ jobs:
           path: dist/on5xelte-service/
           if-no-files-found: error
           retention-days: 14
+  nura:
+    if: contains(github.event.head_commit.message, '[nura]')
+    needs: service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential gcc-aarch64-linux-gnu libc6-dev-arm64-cross flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-user-static binfmt-support kpartx e2fsprogs util-linux python3
+          sudo update-binfmts --enable qemu-aarch64
+      - name: Build Nura edge target kernel and ext4 image
+        run: python3 scripts/ci/on5xelte-nura-build.py --service-run '${{ github.run_id }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nura-edge-on5xelte-${{ github.sha }}
+          path: dist/nura/
+          if-no-files-found: error
+          retention-days: 14
