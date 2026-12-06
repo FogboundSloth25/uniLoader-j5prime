@@ -62,6 +62,9 @@ def main():
             package = Package(root / 'package.zip', pub)
             begin = {'manifest': base64.b64encode(package.raw).decode(), 'signature': base64.b64encode(package.signature).decode(),
                      'kernel_only': False, 'erase_userdata': False}
+            assert request('POST', 'begin', {**begin, 'kernel_only': True, 'erase_userdata': True})[0] == 409
+            assert request('POST', 'begin', {**begin, 'restart_committed': 1})[0] == 409
+            assert request('POST', 'begin', {**begin, 'manifest': 7})[0] == 409
             code, result = request('POST', 'begin', begin); assert code == 200, result
             for name in result['names']:
                 for index, chunk in package.chunks(name):
@@ -72,7 +75,7 @@ def main():
             assert request('POST', 'mode', {'mode': 'flash'})[0] == 200
             assert request('POST', 'factory-reset', {'erase_user_data': True})[1]['system_preserved']
             package.close()
-            print(json.dumps({'result': 'PASS', 'checks': 10, 'transport': 'actual HTTP over loopback',
+            print(json.dumps({'result': 'PASS', 'checks': 13, 'transport': 'actual HTTP over loopback',
                               'storage': 'temporary regular files', 'USB_hardware': 'not tested'}))
         finally:
             listener.shutdown(); listener.server_close(); thread.join(timeout=3)

@@ -1,12 +1,15 @@
 [Unit]
 Description=Confirm matching Nura userspace boot to validloader
-After=multi-user.target
+After=local-fs.target systemd-user-sessions.service greetd.service
+Wants=greetd.service
+OnFailure=nura-boot-failure.service
 ConditionPathExists=/.validloader-data/nura/state/boot-attempt.json
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 /usr/libexec/validloader-state success
+TimeoutStartSec=120
 RemainAfterExit=yes
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target

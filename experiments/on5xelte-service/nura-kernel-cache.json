@@ -1,0 +1,30 @@
+{
+  "source_commit": "f1f6270a8d71dba36696c54db36973e3cdce08f2",
+  "run": 47661938653,
+  "artifact_id": 15992578930,
+  "artifact_bytes": 4684984,
+  "artifact_digest": "sha256:4664490382cd6dc58573b7278109876a39d710e4f5322f55a340e940b52ef642",
+  "linux": "fe6ff8d5d675c01793b9f051d16055dd4aa75244",
+  "files": {
+    "Image": "7d825a9fc414a83a054618bd3bfefedf982e875df1acff6983ff0f6d26e8428f",
+    "kernel.config": "56c350379167fe0bfcd243a598ae467225eb1fa41ab352c23bfbce9c5015d4d4",
+    "kernel.release": "a88f560cf4550521713488715e80c838f15c85e05d65000d66818cfd2dc41e85",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.alias": "72b082c6c4b9086f6e7992bcf38c8851c1c31c539787fd11cdb11c2fb047e164",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.alias.bin": "4cd4debb01d71694497b8a6b5926c388070c0eafe6f6b15d8e1982d2a8ea7349",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.builtin": "df1b51d49c11cdfe09c58d79d8570cd5d63480fef04e9a31bca3408f51013476",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.builtin.alias.bin": "6592045151287ed34e8f44964dcba2ebbc76a9038b19d6435613a72b98a770aa",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.builtin.bin": "ece440ff9b31dd83d7fe69b5bc617d612e96d52cad9d1ba0e8f4b5faa17a579c",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.builtin.modinfo": "82d21aafbcc34705df37a5e5230302835dcf21c594f5744b8f1ef8e7c4e9b0d0",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.dep": "7bb2044f087a611b368a161cf87f695e38d818440bb3a09a5be4af6582bf73d5",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.dep.bin": "203ec22a3b828550f0cdd04ade61c33743d757b7e60d82178bd96cfa10ff8dac",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.devname": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.order": "6f50fddfdd50c3133efdec65cebd8c887b5078da47c20810095d36dd9baf3e94",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.softdep": "ac2de753255c506934be29e69261f1485f51ee9cf9c2bf467bcc0c4cf95f8713",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.symbols": "09f83b8d57882fef4aa521fb1ea9104197aa63677cefc0f802d8afd0c6ed10c2",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/modules.symbols.bin": "096fc1adeff010382f07b64d5c0f8ec990fa68cded24184ad42d3f0fc289f9de",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/kernel/net/ipv4/ip_tunnel.ko": "9c6cbfeb7a219432c74486a03f3aff502cca0e59df5973bd9f566fee045423b1",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/kernel/net/ipv4/tunnel4.ko": "414f725f04e60f1e7e388b99e9613da5251aadc7454aee13395d931ee4d69a62",
+    "kernel-root/lib/modules/7.4.0-rc5-on5xelte-nura+/kernel/net/ipv6/sit.ko": "6dd1cc0d18b5b2070acc2a217f39ceeb2a29617b29c42b1389e66b3a9890d641"
+  },
+  "scope": "compiled Image and modules only; all target DTB/kexec/userspace gates run again"
+}

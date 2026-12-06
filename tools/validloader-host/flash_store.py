@@ -76,7 +76,7 @@ class Store:
             raise ProtocolError('Invalid active state')
         return value
 
-    def begin(self, raw, signature, kernel_only=False, bypass=False):
+    def begin(self, raw, signature, kernel_only=False, bypass=False, restart_committed=False):
         if self.lock is None:
             raise ProtocolError('Storage lock required')
         m = validate_manifest(raw, signature, self.public_key, bypass)
@@ -92,25 +92,42 @@ class Store:
         directory.mkdir(mode=0o700, exist_ok=True)
         record = read_json(directory / 'journal.json')
         if record:
-            if record['kernel_only'] != kernel_only:
-                raise ProtocolError('Resume installation mode differs')
-            if record['state'] == 'committed' and active == {'id': identity, 'build': record['build']}:
+            if record['id'] != identity:
+                raise ProtocolError('Resume identity differs')
+            if record['state'] == 'committed' and not restart_committed:
+                if active != {'id': identity, 'build': record['build']} or record['kernel_only'] != kernel_only:
+                    raise ProtocolError('Completed transaction differs; use flash for a new installation')
                 return record
-            if record['id'] != identity or record['kernel_only'] != kernel_only or record['base'] != active:
-                raise ProtocolError('Resume identity or installed base changed')
-            return self.status(identity)
+            if record['state'] != 'committed':
+                published = record['state'] == 'verified' and active == {'id': identity, 'build': record['build']}
+                if record['kernel_only'] != kernel_only or record['base'] != active and not published:
+                    raise ProtocolError('Resume identity or installed base changed')
+                if record['state'] == 'preparing':
+                    self.prepare_files(directory, record)
+                return self.status(identity)
         required = sum(m['components'][n]['size'] for n in names) + (64 << 20)
         if shutil.disk_usage(self.root).free < required:
             raise ProtocolError('Not enough free space for staged update: need ' + str(required) + ' bytes')
         for name, data in [('manifest.json', raw), ('manifest.sig', signature)]:
-            # No durable journal means no acknowledged payload exists yet.
             fd = os.open(directory / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, 'wb') as f:
                 f.write(data); f.flush(); os.fsync(f.fileno())
-        atomic_json(directory / 'journal.json', {'id': identity, 'build': m['build'], 'state': 'receiving',
-                    'kernel_only': kernel_only, 'base': active, 'names': names,
-                    'chunks': {n: 0 for n in names}, 'bypassed': bool(bypass)})
+        record = {'id': identity, 'build': m['build'], 'state': 'preparing',
+                  'kernel_only': kernel_only, 'base': active, 'names': names,
+                  'chunks': {n: 0 for n in names}, 'bypassed': bool(bypass)}
+        atomic_json(directory / 'journal.json', record)
+        self.prepare_files(directory, record)
         return self.status(identity)
+
+    def prepare_files(self, directory, record):
+        # A committed rootfs can have changed legitimately while Nura was running.
+        # Break old staging hardlinks before accepting bytes for a fresh reinstall.
+        # The durable preparing state makes interruption here safe to repeat.
+        for name in ['kernel', 'initramfs', 'dtb', 'rootfs']:
+            (directory / (name + '.bin')).unlink(missing_ok=True)
+        sync_dir(directory)
+        record['state'] = 'receiving'
+        atomic_json(directory / 'journal.json', record)
 
     def directory(self, identity):
         from flash_package import valid_hash
@@ -188,10 +205,7 @@ class Store:
                     h.update(data)
                 if f.tell() != e['size'] or h.hexdigest() != e['sha256']:
                     raise ProtocolError('Final readback mismatch')
-        if self.active() == {'id': identity, 'build': r['build']}:
-            r['state'] = 'committed'; atomic_json(p / 'journal.json', r)
-            return r
-        if self.active() != r['base']:
+        if self.active() not in [r['base'], {'id': identity, 'build': r['build']}]:
             raise ProtocolError('Installed base changed during update')
         r['state'] = 'verified'; atomic_json(p / 'journal.json', r)
         destination = self.root / 'system' / identity
@@ -199,8 +213,10 @@ class Store:
         for name in r['names']:
             # Hard links retain durable staging evidence for crash/retry recovery.
             target = destination / (name + '.bin')
-            if not target.exists():
-                os.link(p / (name + '.bin'), target, follow_symlinks=False)
+            temp = destination / (name + '.new')
+            temp.unlink(missing_ok=True)
+            os.link(p / (name + '.bin'), temp, follow_symlinks=False)
+            os.replace(temp, target)
         if r['kernel_only']:
             source = self.root / 'system' / r['base']['id'] / 'rootfs.bin'
             if not (destination / 'rootfs.bin').exists():
@@ -212,6 +228,9 @@ class Store:
                     'kernel_only': r['kernel_only'], 'rootfs_base': r['base'] if r['kernel_only'] else None})
         sync_dir(destination)
         atomic_json(self.root / 'state/active.json', {'id': identity, 'build': m['build']})
+        for name in ['boot-attempt.json', 'boot-once.json']:
+            (self.root / 'state' / name).unlink(missing_ok=True)
+        sync_dir(self.root / 'state')
         r['state'] = 'committed'; atomic_json(p / 'journal.json', r)
         return r
 

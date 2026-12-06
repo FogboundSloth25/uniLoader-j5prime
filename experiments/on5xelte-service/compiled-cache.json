@@ -1,21 +1,21 @@
 {
-  "source_commit": "59e15f8cf65108a17207f077e036aca9511760d5",
-  "run": 47552037448,
-  "artifact_id": 15946386303,
-  "artifact_bytes": 162113219,
-  "artifact_digest": "sha256:53e3aa452fff0219ed364337ef2515e30b54fbdb21c2072b9743cd17e460500e",
+  "source_commit": "f1f6270a8d71dba36696c54db36973e3cdce08f2",
+  "run": 47661938653,
+  "artifact_id": 15992559282,
+  "artifact_bytes": 143320189,
+  "artifact_digest": "sha256:ac0dde79be9acd271679f459353dc3dd12c316a9993184ce37e3bcd6bea85fac",
   "completed": [
-    "fresh Linux Image compile",
-    "native and ARM64 renderer and input self-tests",
-    "ASan/UBSan renderer tests",
-    "strict SSH positive/negative controls",
-    "phone DT validation",
-    "CPU3 off/on observed; output record interleaved"
+    "fresh source Linux Image compile with KEXEC, PROC_KCORE, FILE_LOCKING",
+    "native and Cortex-A53 service self-tests",
+    "source DT validation and preserved peripheral tests",
+    "actual quiet loader, CPU hotplug and KEXEC_FILE second-kernel gates"
   ],
   "remaining": [
-    "changed native userspace/render/input callback tests",
-    "final Home+Power DT schema and semantic gates",
-    "actual quiet loader splash/hotplug/second-kernel gates"
+    "current userspace and native callback tests",
+    "unchanged DT semantic checks",
+    "actual loader gates with current initramfs"
   ],
-  "failure": "Info-level CPU3 printk interleaved HOTPLUG_RESTORED prefix and value; observer did not accept it. No physical phone action."
+  "source_job": 146121211846,
+  "source_job_conclusion": "success",
+  "scope": "source kernel only; Nura target legacy-DTB gate remains unqualified"
 }

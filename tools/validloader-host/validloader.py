@@ -49,7 +49,7 @@ class Connection:
 
     def call(self, method, path, data=None, binary=False):
         body = data if binary else canonical(data) if data is not None else None
-        c = http.client.HTTPConnection('172.31.57.2', 45874, timeout=300 if path == 'commit' else 30,
+        c = http.client.HTTPConnection('172.31.57.2', 45874, timeout=360 if path in ['commit', 'begin'] else 30,
                                        source_address=('172.31.57.1', 0))
         try:
             c.connect()
@@ -173,10 +173,18 @@ def main():
             c.call('POST', 'mode', {'mode': 'flash'})
             begin = {'manifest': base64.b64encode(package.raw).decode(),
                      'signature': base64.b64encode(package.signature).decode(),
-                     'kernel_only': a.kernel_only, 'erase_userdata': a.erase_userdata}
-            result = c.call('POST', 'begin', begin)
+                     'kernel_only': a.kernel_only, 'erase_userdata': a.erase_userdata,
+                     'restart_committed': a.command == 'flash'}
+            try:
+                result = c.call('POST', 'begin', begin)
+            except (OSError, http.client.HTTPException):
+                begin['erase_userdata'] = False; begin['restart_committed'] = False
+                c = connect_wait(a.usb_path)
+                c.call('POST', 'mode', {'mode': 'flash'})
+                result = c.call('POST', 'begin', begin)
             # Never replay a formatting request after an ambiguous USB failure.
             begin['erase_userdata'] = False
+            begin['restart_committed'] = False
             names = result['names']
             total = sum(package.manifest['components'][n]['size'] for n in names)
             start = time.monotonic()
@@ -196,7 +204,15 @@ def main():
                         print(f'\rFlashing {100 * done / total:5.1f}%  {done}/{total} bytes  '
                               f'{done / max(.1, time.monotonic()-start) / (1 << 20):.1f} MiB/s',
                               end='', file=sys.stderr, flush=True)
-            result = c.call('POST', 'commit', {})
+            while True:
+                try:
+                    result = c.call('POST', 'commit', {})
+                    break
+                except (OSError, http.client.HTTPException):
+                    print('USB disconnected during verification. Checking the durable transaction...', file=sys.stderr)
+                    c = connect_wait(a.usb_path)
+                    c.call('POST', 'mode', {'mode': 'flash'})
+                    result = c.call('POST', 'begin', begin)
             if not a.json:
                 print('\nFlash verified successfully.', file=sys.stderr)
             if a.update_loader:

@@ -9,7 +9,7 @@ import struct
 import subprocess
 import tempfile
 import zipfile
-from flash_package import CHUNK, Package, ProtocolError, build, validate_manifest
+from flash_package import CHUNK, Package, ProtocolError, build, validate_manifest, canonical
 from flash_store import Store, atomic_json
 
 def rejects(fn):
@@ -36,6 +36,9 @@ def main():
         package = Package(archive, pub); package.verify(); checks.append('actual Ed25519 and complete ZIP payload verification')
         rejects(lambda: validate_manifest(package.raw + b' ', package.signature, pub))
         rejects(lambda: validate_manifest(package.raw, bytes(64), pub)); checks.append('tampered signature and noncanonical manifest rejected')
+        malformed = json.loads(package.raw); malformed['format'] = True
+        rejects(lambda: validate_manifest(canonical(malformed), bytes(64), None, bypass=True))
+        checks.append('JSON Boolean cannot impersonate an integer format version')
         with zipfile.ZipFile(root / 'duplicate.zip', 'w') as z:
             for i in range(6):
                 z.writestr('manifest.json', b'{}')
@@ -61,8 +64,33 @@ def main():
         assert store.commit(package.id)['state'] == 'committed'
         journal = store.status(package.id); journal['state'] = 'verified'
         atomic_json(store.directory(package.id) / 'journal.json', journal)
+        assert store.begin(package.raw, package.signature)['state'] == 'verified'
         assert store.commit(package.id)['state'] == 'committed'
         checks.append('commit/reply-loss and post-publication crash recovery')
+        active_root = store.root / 'system' / package.id / 'rootfs.bin'
+        changed = bytes([data[0] ^ 1])
+        with active_root.open('r+b') as f:
+            f.write(changed); f.flush(); os.fsync(f.fileno())
+        result = store.begin(package.raw, package.signature, restart_committed=True)
+        assert all(v == 0 for v in result['chunks'].values())
+        result['state'] = 'preparing'
+        atomic_json(store.directory(package.id) / 'journal.json', result)
+        store.release(); store = Store(root / 'userdata/nura', pub, guard=lambda: None); store.acquire()
+        result = store.begin(package.raw, package.signature)
+        assert result['state'] == 'receiving' and all(v == 0 for v in result['chunks'].values())
+        checks.append('interrupted reinstall preparation resumes without changing active files')
+        for name in result['names']:
+            for index, chunk in package.chunks(name):
+                store.chunk(package.id, name, index, chunk)
+        with active_root.open('rb') as f:
+            assert f.read(1) == changed
+        atomic_json(store.root / 'state/boot-attempt.json', {'id': package.id, 'pending': True})
+        atomic_json(store.root / 'state/boot-once.json', {'id': package.id})
+        store.commit(package.id)
+        assert active_root.read_bytes() == data
+        assert not (store.root / 'state/boot-attempt.json').exists()
+        assert not (store.root / 'state/boot-once.json').exists()
+        checks.append('same-package reinstall replaces changed rootfs only after verification and clears stale boot state')
         data_path = store.root / 'data/home/user'; data_path.mkdir(parents=True)
         (data_path / 'keep').write_text('user data')
         inputs['kernel'].write_bytes(inputs['kernel'].read_bytes() + b'new kernel fixture')

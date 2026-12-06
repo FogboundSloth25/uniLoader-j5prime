@@ -32,7 +32,7 @@ mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 echo LEGACY_FIRST_UUID=$(cat /proc/sys/kernel/random/boot_id)
-/ci-kexec -c -l /ci-target-Image --dtb=/ci-target.dtb --initrd=/ci-target-initramfs --append='console=ttyAMA0,115200 rdinit=/legacy-target maxcpus=4 clk_ignore_unused pd_ignore_unused panic=0'
+/ci-kexec -d -c -l /ci-target-Image --dtb=/ci-target.dtb --initrd=/ci-target-initramfs --append='console=ttyAMA0,115200 rdinit=/legacy-target maxcpus=4 clk_ignore_unused pd_ignore_unused panic=0'
 echo LEGACY_EXPLICIT_DTB_LOADED
 /ci-kexec -e
 echo LEGACY_FAILED_KEXEC_RETURNED
@@ -62,6 +62,7 @@ exec switch_root /newroot /init
     target_rd = overlay.add_file(original, 'legacy-target', target)
     fixture = (a.service / 'service-qemu/fixture.dts').read_text()
     fixture = re.sub(r'bootargs = "[^"]*";', 'bootargs = "console=ttyAMA0,115200 rdinit=/legacy-source maxcpus=4 panic=0";', fixture)
+    fixture = re.sub(r'\s*(?:kaslr-seed|rng-seed) = <[^;]*>;', '', fixture)
     (out / 'source.dts').write_text(fixture)
     (out / 'target.dts').write_text(fixture + '\n/ { chosen { validloader,dtb-proof = "explicit-target-v1"; }; };\n')
     for name in ['source', 'target']:

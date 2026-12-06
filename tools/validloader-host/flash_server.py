@@ -54,6 +54,8 @@ class Controller:
         self.transaction = None
         if mode == 'boot':
             self.ui('boot-request')
+            temp = RUN / 'mode-request.new'
+            temp.write_text('boot\n'); os.replace(temp, RUN / 'mode-request')
             (RUN / 'action-ready').write_text('reboot-boot\n')
         else:
             self.progress = 0
@@ -65,10 +67,13 @@ class Controller:
     def begin(self, value):
         if self.mode not in ['flash', 'receiving'] or self.busy():
             raise ProtocolError('Enter Flash Mode first')
-        if set(value) != {'manifest', 'signature', 'kernel_only', 'erase_userdata'}:
+        if set(value) not in [{'manifest', 'signature', 'kernel_only', 'erase_userdata'},
+                              {'manifest', 'signature', 'kernel_only', 'erase_userdata', 'restart_committed'}]:
             raise ProtocolError('Invalid begin declaration')
         if type(value['kernel_only']) is not bool or type(value['erase_userdata']) is not bool:
             raise ProtocolError('Invalid installation flags')
+        if type(value.get('restart_committed', False)) is not bool:
+            raise ProtocolError('Invalid restart flag')
         if not isinstance(value['manifest'], str) or not isinstance(value['signature'], str):
             raise ProtocolError('Manifest and signature must be Base64 strings')
         raw = base64.b64decode(value['manifest'], validate=True)
@@ -89,7 +94,8 @@ class Controller:
             raise ProtocolError('Package cannot fit USERDATA; no formatting performed')
         store = self.runtime.mount(writable=True, erase=value['erase_userdata'])
         try:
-            result = store.begin(raw, signature, value['kernel_only'], bypass=bypass)
+            result = store.begin(raw, signature, value['kernel_only'], bypass=bypass,
+                                 restart_committed=value.get('restart_committed', False))
         except BaseException:
             self.runtime.detach(); raise
         self.transaction = result['id']; self.ui('receiving')
@@ -123,12 +129,17 @@ class Controller:
             command = path.read_text().strip(); path.unlink()
             try:
                 if command == 'autoboot':
-                    self.runtime.boot(); self.ui('booting')
+                    if self.runtime.installed():
+                        self.runtime.boot(); self.ui('booting')
+                    else:
+                        self.runtime.detach(); self.ui('flash')
+                elif command == 'handoff-failed':
+                    self.ui('flash-error', 'Boot failed. Please flash Nura again.')
                 else:
                     self.change_mode(command)
             except (OSError, ValueError, __import__('subprocess').SubprocessError) as e:
                 self.ui('flash-error', str(e))
-        if (RUN / 'action-ready').exists():
+        if (RUN / 'action-ready').exists() and not (RUN / 'pfm-active').exists():
             (RUN / 'action-ready').unlink()
             try:
                 self.runtime.request_boot()
@@ -217,12 +228,17 @@ def main():
     signal.signal(signal.SIGTERM, lambda *a: globals().__setitem__('stopping', True))
     signal.signal(signal.SIGINT, lambda *a: globals().__setitem__('stopping', True))
     try:
+        startup_error = None
         try:
+            c.runtime.check_previous_attempt()
             c.boot_once = c.runtime.consume_boot_once()
-            c.runtime.detach()
+        except ProtocolError as error:
+            startup_error = str(error)
         except (OSError, ValueError, __import__('subprocess').SubprocessError):
             pass
-        c.ui('splash')
+        finally:
+            c.runtime.detach()
+        c.ui('flash-error' if startup_error else 'splash', startup_error or '')
         (RUN / 'control-ready').write_text('boot-once\n' if c.boot_once else 'normal\n')
         while not stopping:
             server.handle_request(); c.local_actions()

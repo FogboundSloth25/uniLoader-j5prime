@@ -1,0 +1,6 @@
+[Unit]
+Description=Return an unconfirmed Nura boot to validloader Flash
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block reboot

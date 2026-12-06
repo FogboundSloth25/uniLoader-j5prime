@@ -47,7 +47,9 @@ def main():
  assert start>=0 and keys[start:].count('samsung,s2mpu06-pmic')==1
  power=keys[start:]
  home=(e/'home-key.dtsi').read_text().replace('KEY_HOMEPAGE','172').replace('GPIO_ACTIVE_LOW','1')
- phone=out/'phone-service';dt=(saved/'phone-service/preprocessed.dts').read_text()+'\n'+power+'\n'+home
+ phone=out/'phone-service';dt=(saved/'phone-service/preprocessed.dts').read_text()
+ if 'samsung,s2mpu06-pmic' not in dt:dt+='\n'+power
+ if 'key-home {' not in dt:dt+='\n'+home
  (phone/'preprocessed.dts').write_text(dt)
  (phone/'on5xelte-service.dts').write_text((saved/'phone-service/on5xelte-service.dts').read_text()+'\n'+(ROOT/'experiments/on5xelte-usb-ssh/power-key.dtsi').read_text()+'\n'+(e/'home-key.dtsi').read_text())
  run(['dtc','-I','dts','-O','dtb','-o',str(phone/'on5xelte-service.dtb'),str(phone/'preprocessed.dts')])

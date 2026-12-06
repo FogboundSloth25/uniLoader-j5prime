@@ -3,7 +3,12 @@
 # Target initramfs entry: prepared ext4 image inside the qualified USERDATA.
 set -eu
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
-fail() { echo "NURA_BOOT_FAILED: $*" >/dev/kmsg 2>/dev/null || :; while :; do sleep 60; done; }
+fail() {
+    echo "NURA_BOOT_FAILED: $*" >/dev/kmsg 2>/dev/null || :
+    sync
+    reboot -f || :
+    while :; do sleep 60; done
+}
 mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys

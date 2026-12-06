@@ -66,8 +66,12 @@ def main():
     (out / 'execution.txt').write_text(version + formatted + checked)
     files = {str(p.relative_to(stage)): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in stage.rglob('*') if p.is_file()}
+    archive = out / 'root.tar.gz'
+    with tarfile.open(archive, 'w:gz') as tar:
+        tar.add(stage, arcname='root')
     (out / 'result.json').write_text(json.dumps({'result': 'PASS', 'CPU': 'Cortex-A53',
         'lock_sha256': hashlib.sha256(lockfile.read_bytes()).hexdigest(), 'files': files,
+        'archive_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
         'checks': ['target version', 'target 64 MiB ext4 format', 'superblock geometry and label', 'target read-only e2fsck'],
         'phone_actions': []}, indent=2) + '\n')
 

@@ -329,7 +329,7 @@ int main(int argc, char **argv)
     struct sigaction sa={.sa_handler=stop};sigemptyset(&sa.sa_mask);
     sigaction(SIGINT,&sa,NULL);sigaction(SIGTERM,&sa,NULL);sigaction(SIGHUP,&sa,NULL);
     struct input inputs[MAX_INPUTS]={0}; int count=0; pid_t child=0;
-    int autoboot_sent=0,bypass_latched=0;
+    int autoboot_sent=0,bypass_latched=0,child_exit_menu=1;
     int64_t boot_window=-1;
     struct state s={.screen=SPLASH,.dirty=1};
     FILE *events=fopen("/run/validloader/service-events.log", "a");
@@ -355,11 +355,13 @@ int main(int argc, char **argv)
         FILE *mode_file=fopen("/run/validloader/mode-request","r");
         if(mode_file) {
             char mode[24]={0};if(!fgets(mode,sizeof(mode),mode_file))mode[0]=0;fclose(mode_file);unlink("/run/validloader/mode-request");
-            if(!strcmp(mode,"pfm\n")) {FILE *request=fopen("/run/validloader/pfm-request","w");if(request)fclose(request);}
-            else if(!strcmp(mode,"menu\n") || !strcmp(mode,"flash\n")) {
+            if(!strcmp(mode,"pfm\n")) {child_exit_menu=1;FILE *request=fopen("/run/validloader/pfm-request","w");if(request)fclose(request);}
+            else if(!strcmp(mode,"menu\n") || !strcmp(mode,"flash\n") || !strcmp(mode,"boot\n")) {
+                child_exit_menu=!strcmp(mode,"menu\n");
                 if(child>0 && access("/run/validloader/pfm-busy",F_OK)!=0)kill(child,SIGTERM);
                 if(!strcmp(mode,"menu\n"))open_menu(&s,"USB mode control ready");
-                else {s.screen=FLASH_WAIT;s.dirty=1;}
+                else {s.screen=!strcmp(mode,"flash\n")?FLASH_WAIT:SPLASH;s.dirty=1;}
+                if(!strcmp(mode,"boot\n"))autoboot_sent=1;
             }
         }
         if(access("/run/validloader/kexec-ready",F_OK)==0) {
@@ -367,6 +369,8 @@ int main(int argc, char **argv)
             if(child>0){kill(child,SIGTERM);waitpid(child,NULL,0);child=0;}
             pid_t execute=fork();if(!execute){execl("/usr/sbin/kexec","kexec","-e",(char*)NULL);_exit(127);}
             if(execute>0)waitpid(execute,NULL,0);
+            local_request("handoff-failed");
+            snprintf(s.reason,sizeof(s.reason),"Boot failed. Please flash Nura again.");
             s.screen=FLASH_ERROR;s.dirty=1;
         }
         /* Root-only RAM request permits unattended deployment over the already
@@ -383,7 +387,10 @@ int main(int argc, char **argv)
         }
         if (child>0) {
             int status;pid_t ended=waitpid(child,&status,WNOHANG);
-            if(ended==child) { child=0;local_request("menu");open_menu(&s,"Service mode closed; choose a boot mode"); }
+            if(ended==child) {
+                child=0;
+                if(child_exit_menu){local_request("menu");open_menu(&s,"Service mode closed; choose a boot mode");}
+            }
         }
         if (s.dirty && s.screen!=LAB) {
             render(&s);

@@ -2,13 +2,29 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Local private-device PFM provisioning. Never flashes. Never publishes device key."""
 from pathlib import Path
-import argparse,gzip,hashlib,importlib.util,json,os,stat,struct,subprocess,tempfile
+import argparse,gzip,hashlib,importlib.util,json,os,stat,struct,subprocess,tarfile,tempfile
 ROOT=Path(__file__).resolve().parents[1]
 def load(name,path):
  s=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 Q=load('pfm_package_service',ROOT/'scripts/ci/on5xelte-service-qemu.py')
 B=load('pfm_package_header',ROOT/'scripts/package-on5xelte-diagnostic.py')
 sha=lambda b:hashlib.sha256(b).hexdigest()
+def add_formatter(a,files,add):
+ lock=ROOT/'experiments/on5xelte-service/mkfs-runtime-lock.json';proof=json.loads((a.mkfs_runtime/'result.json').read_text())
+ assert proof['result']=='PASS' and proof['lock_sha256']==sha(lock.read_bytes())
+ archive=a.mkfs_runtime/'root.tar.gz';assert sha(archive.read_bytes())==proof['archive_sha256']
+ with tempfile.TemporaryDirectory(prefix='pfm-mkfs-')as directory:
+  with tarfile.open(archive)as tar:tar.extractall(directory,filter='data')
+  root=Path(directory)/'root'
+  for name,digest in proof['files'].items():
+   if name.startswith(('lib/','usr/lib/')) or name in ['sbin/mke2fs','sbin/e2fsck','etc/mke2fs.conf']:
+    f=root/name;assert f.resolve().is_relative_to(root.resolve()) and sha(f.read_bytes())==digest
+    dest='opt/validloader-pfm/'+name
+    if f.is_symlink():value=os.readlink(f).encode();mode=stat.S_IFLNK|0o777
+    else:value=f.read_bytes();mode=stat.S_IFREG|stat.S_IMODE(f.stat().st_mode)
+    if dest in files:assert files[dest]==(value,mode),'Conflicting pinned runtime file: '+name
+    else:add(dest,value,mode)
+ add('etc/validloader-pfm/mkfs-runtime-lock.json',lock.read_bytes())
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-dir',type=Path,required=True);p.add_argument('--runtime',type=Path,required=True);p.add_argument('--keys',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--service-binary',type=Path,required=True);p.add_argument('--partition-map',type=Path,required=True);p.add_argument('--flash',action='store_true');p.add_argument('--kernel-input-dir',type=Path);p.add_argument('--kexec-binary',type=Path);p.add_argument('--mkfs-runtime',type=Path);a=p.parse_args();os.umask(0o077)
  a.runtime=a.runtime.resolve();a.keys=a.keys.resolve();a.service_binary=a.service_binary.resolve();a.partition_map=a.partition_map.resolve();base=a.base_dir.resolve();out=a.out.resolve();os.chdir(ROOT);out.mkdir(mode=0o700,parents=True,exist_ok=False)
@@ -44,16 +60,7 @@ def main():
   if not a.kexec_binary or not a.kernel_input_dir or not a.mkfs_runtime:raise ValueError('Flash needs qualified source kernel, static kexec-tools and formatter runtime')
   kproof=json.loads((a.kexec_binary.parent/'provenance.json').read_text())
   assert kproof['source']=='12469cc6e39de77bb31e1dadfbd10c5d0282d45b' and kproof['binary_sha256']==sha(a.kexec_binary.read_bytes())
-  lock=ROOT/'experiments/on5xelte-service/mkfs-runtime-lock.json';mkproof=json.loads((a.mkfs_runtime/'result.json').read_text());assert mkproof['result']=='PASS' and mkproof['lock_sha256']==sha(lock.read_bytes())
-  for name,digest in mkproof['files'].items():
-   if name.startswith(('lib/','usr/lib/')) or name in ['sbin/mke2fs','sbin/e2fsck','etc/mke2fs.conf']:
-    f=a.mkfs_runtime/'root'/name;assert sha(f.read_bytes())==digest
-    dest='opt/validloader-pfm/'+name
-    if f.is_symlink():value=os.readlink(f).encode();mode=stat.S_IFLNK|0o777
-    else:value=f.read_bytes();mode=stat.S_IFREG|stat.S_IMODE(f.stat().st_mode)
-    if dest in files:assert files[dest]==(value,mode),'Conflicting pinned runtime file: '+name
-    else:add(dest,value,mode)
-  add('etc/validloader-pfm/mkfs-runtime-lock.json',lock.read_bytes())
+  add_formatter(a,files,add)
   add('sbin/mkfs.ext4',b'#!/bin/sh\nexport MKE2FS_CONFIG=/opt/validloader-pfm/etc/mke2fs.conf\nexec /opt/validloader-pfm/lib/ld-musl-aarch64.so.1 --library-path /opt/validloader-pfm/usr/lib:/opt/validloader-pfm/lib /opt/validloader-pfm/sbin/mke2fs -t ext4 "$@"\n',stat.S_IFREG|0o755)
   add('service-init',(ROOT/'experiments/on5xelte-service/service-init').read_bytes(),stat.S_IFREG|0o755)
   add('usr/sbin/validloader-usb-control',(ROOT/'experiments/on5xelte-service/validloader-usb-control').read_bytes(),stat.S_IFREG|0o755)

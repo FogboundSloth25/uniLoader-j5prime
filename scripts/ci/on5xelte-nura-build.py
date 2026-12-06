@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tarfile
 import time
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 E = ROOT / 'experiments/on5xelte-service'
@@ -25,6 +26,43 @@ def git_checkout(url, path, revision):
     run(['git', '-C', path, 'checkout', '--detach', 'FETCH_HEAD'])
     return subprocess.check_output(['git', '-C', path, 'rev-parse', 'HEAD'], text=True).strip()
 
+def reuse_kernel(build, out, repo):
+    cachefile = E / 'nura-kernel-cache.json'
+    if not cachefile.exists():
+        return False
+    cache = json.loads(cachefile.read_text())
+    assert cache['linux'] == 'fe6ff8d5d675c01793b9f051d16055dd4aa75244'
+    run(['git', 'fetch', '--depth=1', 'origin', cache['source_commit']])
+    inputs = ['experiments/on5xelte-service/config.fragment', 'experiments/on5xelte-service/nura.config.fragment',
+              'experiments/on5xelte-smp-verbose/early-framebuffer.patch',
+              *['experiments/on5xelte-usb-ssh/' + n + '.patch' for n in
+                ['usb-cmu', 'buttons', 'pmic-irq-fault', 'binding-examples', 'touch', 'restart', 'storage']]]
+    if subprocess.run(['git', 'diff', '--quiet', cache['source_commit'], 'HEAD', '--', *inputs]).returncode:
+        print('Nura kernel inputs changed; compiling fresh', flush=True)
+        return False
+    endpoint = f"repos/{repo}/actions/artifacts/{cache['artifact_id']}"
+    meta = json.loads(subprocess.check_output(['gh', 'api', endpoint]))
+    if meta['expired']:
+        return False
+    assert meta['digest'] == cache['artifact_digest'] and meta['size_in_bytes'] == cache['artifact_bytes']
+    assert meta['workflow_run']['head_sha'] == cache['source_commit'] and meta['workflow_run']['id'] == cache['run']
+    archive = build / 'compiled-nura-kernel.zip'
+    with archive.open('wb') as stream:
+        run(['gh', 'api', endpoint + '/zip'], stdout=stream)
+    assert archive.stat().st_size == cache['artifact_bytes']
+    assert 'sha256:' + hashlib.sha256(archive.read_bytes()).hexdigest() == cache['artifact_digest']
+    with zipfile.ZipFile(archive) as z:
+        assert z.testzip() is None
+        for name, expected in cache['files'].items():
+            target = out / name
+            assert target.resolve().is_relative_to(out.resolve())
+            data = z.read(name)
+            assert hashlib.sha256(data).hexdigest() == expected
+            target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(data)
+    (out / 'inherited-kernel.json').write_text(json.dumps(cache, indent=2) + '\n')
+    print('Reused pinned compiled Nura Image; handoff/DTB/userspace tests will run again', flush=True)
+    return True
+
 def main():
     if os.environ.get('GITHUB_ACTIONS') != 'true':
         raise SystemExit('Linux Image builds, rootfs builds and QEMU run only in GitHub Actions')
@@ -37,9 +75,8 @@ def main():
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     if metadata['conclusion'] != 'success':
         jobs = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{a.service_run}/jobs']))
-        same_run = a.service_run == os.environ.get('GITHUB_RUN_ID')
         qualified = any(j['name'] == 'service' and j['conclusion'] == 'success' for j in jobs['jobs'])
-        if not same_run or not qualified:
+        if metadata.get('path', '').split('@')[0] != '.github/workflows/on5xelte-service.yml' or not qualified:
             raise SystemExit('Service prerequisite must be successful')
     service_head = metadata['head_sha']
     run(['git', 'fetch', '--depth=1', 'origin', service_head])
@@ -47,28 +84,37 @@ def main():
          'experiments/on5xelte-smp-verbose', 'experiments/on5xelte-usb-ssh'])
     run(['gh', 'run', 'download', a.service_run, '--repo', repo, '--name', 'on5xelte-service-' + service_head, '--dir', base])
     run(['sha256sum', '--check', 'SHA256SUMS'], cwd=base)
-    linux = build / 'linux'
-    revision = git_checkout('https://github.com/torvalds/linux.git', linux, 'fe6ff8d5d675c01793b9f051d16055dd4aa75244')
-    for patch in ['early-framebuffer', 'usb-cmu', 'buttons', 'pmic-irq-fault', 'binding-examples', 'touch', 'restart', 'storage']:
-        run(['git', '-C', linux, 'apply', '--check', base / 'kernel-input' / (patch + '.patch')])
-        run(['git', '-C', linux, 'apply', base / 'kernel-input' / (patch + '.patch')])
-    (linux / '.config').write_bytes((base / 'kernel-input/resolved.config').read_bytes() + b'\n' + (E / 'nura.config.fragment').read_bytes())
-    make = ['make', '-C', linux, 'ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-']
-    run([*make, 'olddefconfig'])
-    config = (linux / '.config').read_text()
-    for symbol in ['SYSVIPC', 'CGROUPS', 'NAMESPACES', 'SECCOMP', 'BLK_DEV_LOOP', 'DRM_SIMPLEDRM', 'EXT4_FS', 'INOTIFY_USER', 'AUTOFS_FS']:
-        if 'CONFIG_' + symbol + '=y' not in config:
-            raise SystemExit('Required Nura kernel option did not resolve: ' + symbol)
-    run([*make, '-j2', 'Image', 'modules'])
-    run([*make, 'INSTALL_MOD_PATH=' + str(out / 'kernel-root'), 'modules_install'])
-    for link in (out / 'kernel-root/lib/modules').glob('*/*'):
-        if link.name in ['build', 'source'] and link.is_symlink():
-            link.unlink()
-    shutil.copy2(linux / 'arch/arm64/boot/Image', out / 'Image')
-    shutil.copy2(linux / '.config', out / 'kernel.config')
+    revision = 'fe6ff8d5d675c01793b9f051d16055dd4aa75244'
+    if not reuse_kernel(build, out, repo):
+        linux = build / 'linux'
+        revision = git_checkout('https://github.com/torvalds/linux.git', linux, 'fe6ff8d5d675c01793b9f051d16055dd4aa75244')
+        for patch in ['early-framebuffer', 'usb-cmu', 'buttons', 'pmic-irq-fault', 'binding-examples', 'touch', 'restart', 'storage']:
+            run(['git', '-C', linux, 'apply', '--check', base / 'kernel-input' / (patch + '.patch')])
+            run(['git', '-C', linux, 'apply', base / 'kernel-input' / (patch + '.patch')])
+        (linux / '.config').write_bytes((base / 'kernel-input/resolved.config').read_bytes() + b'\n' + (E / 'nura.config.fragment').read_bytes())
+        make = ['make', '-C', linux, 'ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-']
+        run([*make, 'olddefconfig'])
+        config = (linux / '.config').read_text()
+        for symbol in ['SYSVIPC', 'CGROUPS', 'NAMESPACES', 'SECCOMP', 'BLK_DEV_LOOP', 'DRM_SIMPLEDRM', 'EXT4_FS', 'INOTIFY_USER', 'AUTOFS_FS']:
+            if 'CONFIG_' + symbol + '=y' not in config:
+                raise SystemExit('Required Nura kernel option did not resolve: ' + symbol)
+        run([*make, '-j2', 'Image', 'modules'])
+        run([*make, 'INSTALL_MOD_PATH=' + str(out / 'kernel-root'), 'modules_install'])
+        for link in (out / 'kernel-root/lib/modules').glob('*/*'):
+            if link.name in ['build', 'source'] and link.is_symlink():
+                link.unlink()
+        shutil.copy2(linux / 'arch/arm64/boot/Image', out / 'Image')
+        shutil.copy2(linux / '.config', out / 'kernel.config')
+        shutil.copy2(base / 'phone-service/on5xelte-service.dtb', out / 'on5xelte.dtb')
+        release = subprocess.check_output([*map(str, make), '-s', 'kernelrelease'], text=True).strip()
+        (out / 'kernel.release').write_text(release + '\n')
+    release = (out / 'kernel.release').read_text().strip()
     shutil.copy2(base / 'phone-service/on5xelte-service.dtb', out / 'on5xelte.dtb')
-    release = subprocess.check_output([*map(str, make), '-s', 'kernelrelease'], text=True).strip()
-    (out / 'kernel.release').write_text(release + '\n')
+    # Firmware-provided seeds are one-boot data, never immutable package data.
+    for prop in ['kaslr-seed', 'rng-seed']:
+        present = subprocess.run(['fdtget', out / 'on5xelte.dtb', '/chosen', prop], capture_output=True)
+        if present.returncode == 0:
+            run(['fdtput', '-d', out / 'on5xelte.dtb', '/chosen', prop])
     # Consume only a passing static-tool artifact tied to this exact revision.
     tool_name = 'on5xelte-flash-tests-' + head
     deadline = time.monotonic() + 180
@@ -192,11 +238,11 @@ ui_extras = False
     mount = build / 'rootfs-mount'; mount.mkdir()
     run(['sudo', 'mount', '-o', 'loop', out / 'rootfs.img', mount])
     try:
-        for src, relative in [('nura-state.py', 'usr/libexec/validloader-state'), ('nura-boot-success.service', 'etc/systemd/system/nura-boot-success.service')]:
+        for src, relative in [('nura-state.py', 'usr/libexec/validloader-state'), ('nura-boot-success.service', 'etc/systemd/system/nura-boot-success.service'), ('nura-boot-failure.service', 'etc/systemd/system/nura-boot-failure.service')]:
             target = mount / relative
             run(['sudo', 'install', '-Dm755' if src.endswith('.py') else '-Dm644', E / src, target])
-        run(['sudo', 'mkdir', '-p', mount / 'etc/systemd/system/multi-user.target.wants'])
-        run(['sudo', 'ln', '-s', '../nura-boot-success.service', mount / 'etc/systemd/system/multi-user.target.wants/nura-boot-success.service'])
+        run(['sudo', 'mkdir', '-p', mount / 'etc/systemd/system/graphical.target.wants'])
+        run(['sudo', 'ln', '-s', '../nura-boot-success.service', mount / 'etc/systemd/system/graphical.target.wants/nura-boot-success.service'])
         run(['sudo', 'sh', '-c', 'printf "%s\\n" "LIBGL_ALWAYS_SOFTWARE=1" "WLR_RENDERER_ALLOW_SOFTWARE=1" >> "$1/etc/environment"', 'sh', mount])
         # Cortex-A53 check executes target userspace only inside Actions.
         run(['sudo', 'cp', '/usr/bin/qemu-aarch64-static', mount / 'usr/bin/qemu-aarch64-static'])

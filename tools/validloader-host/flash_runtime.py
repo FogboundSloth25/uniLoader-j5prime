@@ -83,8 +83,16 @@ class Runtime:
             raise ProtocolError('Storage read-only cleanup failed: ' + '; '.join(errors))
 
     def installed(self):
-        store = self.mount()
+        try:
+            store = self.mount()
+        except subprocess.CalledProcessError:
+            return None
         return store.active()
+
+    def check_previous_attempt(self):
+        store = self.mount()
+        if store.active() and read_json(store.root / 'state/boot-attempt.json') is not None:
+            raise ProtocolError('Boot failed. Please flash Nura again.')
 
     def request_boot(self):
         store = self.mount(writable=True)
