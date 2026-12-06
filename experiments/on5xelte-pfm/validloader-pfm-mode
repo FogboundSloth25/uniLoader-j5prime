@@ -17,6 +17,8 @@ export PYTHONUNBUFFERED=1
 export PYTHONPATH=/usr/lib/validloader-pfm
 pid=
 g=/sys/kernel/config/usb_gadget/validloader
+shared=0
+[ ! -e /run/validloader/control-network-ready ] || shared=1
 cleanup() {
     # A closed FunctionFS endpoint may already have unbound the gadget.
     # Never let an ENODEV/error here strand pfm-active or the mode lock.
@@ -25,7 +27,7 @@ cleanup() {
     set +e
     printf 'PFM cleanup begin\n' >>"$state/mode.log"
     if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; fi
-    if [ -r "$g/UDC" ] && [ -n "$(cat "$g/UDC")" ]; then
+    if [ "$shared" = 0 ] && [ -r "$g/UDC" ] && [ -n "$(cat "$g/UDC")" ]; then
         printf '\n' >"$g/UDC" || echo 'PFM unbind failed' >>"$state/mode.log"
     fi
     [ ! -L "$g/configs/c.1/ffs.pfm" ] || rm "$g/configs/c.1/ffs.pfm"
@@ -37,7 +39,7 @@ cleanup() {
     [ ! -d "$g/functions/ecm.pfm" ] || rmdir "$g/functions/ecm.pfm" || echo 'PFM ECM removal failed' >>"$state/mode.log"
     rm -f /run/validloader/pfm-active
     rmdir /run/validloader/pfm-mode.lock
-    printf 'PFM cleanup end; SSH supervisor released\n' >>"$state/mode.log"
+    printf 'PFM cleanup end; mode owner released\n' >>"$state/mode.log"
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
@@ -48,6 +50,15 @@ case "$transport" in bulk|usb-ecm) :;; *) echo 'Unknown PFM transport'; exit 1;;
 udc=$(/usr/sbin/validloader-find-udc)
 printf 'PFM entering UDC=%s\n' "$udc" >>"$state/mode.log"
 touch /run/validloader/pfm-active
+if [ "$shared" = 1 ]; then
+    # The control channel stays up; PFM only owns its authenticated TCP listener.
+    [ "$transport" = usb-ecm ] || exit 1
+    rm -f "$state/network-ready"
+    "$runtime/lib/ld-musl-aarch64.so.1" --library-path "$LD_LIBRARY_PATH" "$runtime/usr/bin/python3" /usr/lib/validloader-pfm/pfm_server.py --config "$config" --transport usb-ecm >"$state/server.log" 2>&1 &
+    pid=$!
+    wait "$pid"
+    exit 0
+fi
 if [ -s /run/validloader/usb.pid ]; then
     read -r sshpid </run/validloader/usb.pid
     case "$sshpid" in ''|*[!0-9]*) exit 1;; esac

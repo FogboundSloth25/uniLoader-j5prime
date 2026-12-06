@@ -25,7 +25,11 @@ gh run download 47537297206 --repo "$GITHUB_REPOSITORY" --name "on5xelte-usb-ssh
 git fetch --depth=1 origin "$baseline"
 # Only the opt-in display path changes in bare validloader. All peripheral
 # source patches and the board handoff remain pinned to the accepted HS200.
-git diff --exit-code "$baseline" HEAD -- arch soc main drivers board/samsung Makefile Kconfig configs devices/on5xelte/smoke.dts
+# The accepted retained-initrd bare loader is newer than the peripheral/kernel
+# artifact baseline. Preserve that independently qualified startup path.
+accepted_loader=9c93265a9d1bd5a64e08819023e7f79ba30b40e7
+git fetch --depth=1 origin "$accepted_loader"
+git diff --exit-code "$accepted_loader" HEAD -- arch soc main drivers board/samsung Makefile Kconfig configs devices/on5xelte/smoke.dts
 python3 scripts/ci/on5xelte-service-native.py --out "$out/service-native"
 cp "$base/kernel-input/original-initramfs.cpio.gz" "$out/kernel-input/original-initramfs.cpio.gz"
 cp "$base/kernel-input/resolved.config" "$out/kernel-input/baseline.config"

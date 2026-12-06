@@ -29,13 +29,14 @@
 #define BIT_WORDS(n) (((n) + BITS_PER_WORD) / BITS_PER_WORD)
 static const unsigned key_code[] = {KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_POWER, KEY_HOMEPAGE};
 static const char *const key_name[] = {"vol+", "vol-", "power_button", "home_button"};
-enum screen { SPLASH, MENU, LAB };
-enum request { NONE, NORMAL, FLASH, PFM, DIAGNOSTICS };
+enum screen { SPLASH, MENU, LAB, FLASH_WAIT, FLASH_PROGRESS, FLASH_ERROR };
+enum request { NONE, BOOT, FLASH, PFM, DIAGNOSTICS };
 struct state {
     enum screen screen;
     int selected, dirty, held[4], suppress[4], armed[4];
     int64_t last_edge[4];
-    char reason[80];
+    char reason[160];
+    int progress;
 };
 struct input { int fd, dropped; char path[64]; unsigned long keys[BIT_WORDS(KEY_MAX)]; };
 static uint32_t canvas[WIDTH * HEIGHT];
@@ -58,7 +59,7 @@ static void key_snapshot(struct state *s, unsigned k, int value)
 {
     /* Initial state and SYN_DROPPED recovery are not input edges. */
     s->held[k] = value; s->suppress[k] = value; s->armed[k] = 0;
-    if (k == 0 && value && s->screen == SPLASH)
+    if (value && s->screen == SPLASH)
         open_menu(s, "Volume Up held during startup");
 }
 static enum request key_event(struct state *s, unsigned k, int value, int64_t now)
@@ -73,7 +74,7 @@ static enum request key_event(struct state *s, unsigned k, int value, int64_t no
     s->last_edge[k] = now;
     if (value) {
         s->armed[k] = 1;
-        if (s->screen == SPLASH && k == 0) open_menu(s, "Volume Up pressed during startup");
+        if (s->screen == SPLASH) open_menu(s, "Button pressed during startup");
         else if (s->screen == MENU && k < 2 && !s->held[1-k]) {
             s->selected = (s->selected + (k == 0 ? 2 : 1)) % 3;
             s->dirty = 1;
@@ -83,10 +84,11 @@ static enum request key_event(struct state *s, unsigned k, int value, int64_t no
     if (!s->armed[k]) return NONE;
     s->armed[k] = 0;
     if (s->screen == LAB) return k == 3 ? DIAGNOSTICS : NONE;
+    if (s->screen == FLASH_WAIT || s->screen == FLASH_ERROR) return k == 3 ? DIAGNOSTICS : NONE;
     if (s->screen != MENU) return NONE;
     if (k == 3) return DIAGNOSTICS;
     if (k == 2 && !s->held[0] && !s->held[1])
-        return s->selected == 0 ? NORMAL : s->selected == 1 ? FLASH : PFM;
+        return s->selected == 0 ? BOOT : s->selected == 1 ? FLASH : PFM;
     return NONE;
 }
 static void pixel(void *unused, int x, int y, uint32_t color)
@@ -116,8 +118,22 @@ static void render(struct state *s)
 {
     if (s->screen == SPLASH) { assert(!validloader_splash_render(NULL, pixel, WIDTH, HEIGHT)); return; }
     rectangle(0, 0, WIDTH, HEIGHT, 0xff000000);
+    if (s->screen == FLASH_WAIT) {
+        centered_text(632, 1, 0xffffffff, "Flash Mode, waiting..."); return;
+    }
+    if (s->screen == FLASH_PROGRESS) {
+        centered_text(310, 3, 0xffffffff, "validloader");
+        rectangle(100, 635, 520, 10, 0xff303034);
+        rectangle(100, 635, 520 * s->progress / 1000, 10, 0xfff5f5f7);
+        centered_text(1040, 1, 0xfff5f5f7, "Flashing... DO NOT DISCONNECT YOUR DEVICE."); return;
+    }
+    if (s->screen == FLASH_ERROR) {
+        centered_text(540, 2, 0xffffffff, "Flash Mode");
+        centered_text(620, 1, 0xffffffff, "Boot failed. Please flash Nura again.");
+        return;
+    }
     centered_text(248, 3, 0xffffffff, "validloader");
-    static const char *const choices[] = {"Normal", "Flash", "PFM"};
+    static const char *const choices[] = {"Boot", "Flash", "PFM"};
     for (int n = 0; n < 3; n++) {
         int y = 430 + n * 130;
         if (n == s->selected) rectangle(88, y - 20, 544, 88, 0xff252525);
@@ -185,12 +201,46 @@ static void publish(const struct state *s, pid_t child)
     const char *temporary = "/run/validloader/service-status.tmp";
     FILE *f = fopen(temporary, "w"); if (!f) return;
     fprintf(f, "state=%s\nselection=%s\nlab_pid=%ld\nreason=%s\n",
-            s->screen == SPLASH ? "splash" : s->screen == LAB ? "diagnostics" : "menu",
-            s->selected == 0 ? "Normal" : s->selected == 1 ? "Flash" : "PFM", (long)child, s->reason);
+            s->screen == SPLASH ? "splash" : s->screen == LAB ? "service" : s->screen == FLASH_WAIT ? "flash" : s->screen == FLASH_PROGRESS ? "flashing" : s->screen == FLASH_ERROR ? "flash-error" : "menu",
+            s->selected == 0 ? "Boot" : s->selected == 1 ? "Flash" : "PFM", (long)child, s->reason);
     fprintf(f, "service_started_ms=%lld\nfirst_menu_ready_ms=%lld\ninput_capabilities_mask=0x%x\n",
             (long long)service_started, (long long)first_menu_ready, discovered_keys);
     if (fclose(f)) { unlink(temporary); return; }
     rename(temporary, "/run/validloader/service-status");
+}
+static void local_request(const char *command)
+{
+    int fd=open("/run/validloader/local-request.new",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0600);
+    if(fd<0)return;
+    size_t length=strlen(command);
+    int good=write(fd,command,length)==(ssize_t)length && write(fd,"\n",1)==1;
+    close(fd);
+    if(good)rename("/run/validloader/local-request.new","/run/validloader/local-request");
+}
+static int usb_connected(void)
+{
+    glob_t g={0};int connected=0;
+    if(!glob("/sys/class/udc/*/state",0,NULL,&g))for(size_t n=0;n<g.gl_pathc;n++) {
+        FILE *f=fopen(g.gl_pathv[n],"r");char value[64]={0};
+        if(f){if(fgets(value,sizeof(value),f) && strncmp(value,"not attached",12))connected=1;fclose(f);}
+    }
+    globfree(&g);return connected;
+}
+static void control_state(struct state *s)
+{
+    FILE *f=fopen("/run/validloader/ui-state","r");if(!f)return;
+    char line[192],mode[32]={0};int progress=0;
+    while(fgets(line,sizeof(line),f)) {
+        if(!strncmp(line,"mode=",5)){snprintf(mode,sizeof(mode),"%.31s",line+5);mode[strcspn(mode,"\n")]=0;}
+        if(!strncmp(line,"progress=",9))progress=atoi(line+9);
+    }
+    fclose(f);enum screen target=s->screen;
+    if(!strcmp(mode,"flash"))target=FLASH_WAIT;
+    else if(!strcmp(mode,"receiving") || !strcmp(mode,"verifying") || !strcmp(mode,"done"))target=FLASH_PROGRESS;
+    else if(!strcmp(mode,"flash-error"))target=FLASH_ERROR;
+    if(progress<0)progress=0;
+    if(progress>1000)progress=1000;
+    if(target!=s->screen || progress!=s->progress){s->screen=target;s->progress=progress;s->dirty=1;}
 }
 static void save_ppm(const char *directory, const char *name)
 {
@@ -260,6 +310,7 @@ int main(int argc, char **argv)
     struct sigaction sa={.sa_handler=stop};sigemptyset(&sa.sa_mask);
     sigaction(SIGINT,&sa,NULL);sigaction(SIGTERM,&sa,NULL);sigaction(SIGHUP,&sa,NULL);
     struct input inputs[MAX_INPUTS]={0}; int count=0; pid_t child=0;
+    int autoboot_sent=0,bypass_latched=0;
     struct state s={.screen=SPLASH,.dirty=1};
     FILE *events=fopen("/run/validloader/service-events.log", "a");
     service_started=milliseconds();
@@ -267,9 +318,36 @@ int main(int argc, char **argv)
     while (!stopped) {
         int64_t now=milliseconds();
         if (now-scanned>=250) { discover(&s,inputs,&count);scanned=now; }
-        /* Discover and snapshot held keys first; no cosmetic fixed boot delay.
-         * Until a verified OS target exists, the correct fallback is the menu. */
-        if (s.screen==SPLASH) open_menu(&s,"No verified Nura boot target configured");
+        control_state(&s);
+        if(s.screen==SPLASH && !autoboot_sent && access("/run/validloader/control-ready",F_OK)==0) {
+            FILE *ready=fopen("/run/validloader/control-ready","r");char value[32]={0};
+            if(ready){(void)fgets(value,sizeof(value),ready);fclose(ready);}
+            if(usb_connected() && strcmp(value,"boot-once\n")) {open_menu(&s,"USB connected");local_request("menu");}
+            else if(now-service_started>=3000) {local_request("autoboot");autoboot_sent=1;}
+        }
+        if(s.held[0] && s.held[1] && !bypass_latched) {
+            FILE *token=fopen("/run/validloader/signature-bypass-armed","w");
+            if(token){fprintf(token,"%.3f\n",milliseconds()/1000.0);fclose(token);}
+            bypass_latched=1;
+        }
+        if(!s.held[0] && !s.held[1])bypass_latched=0;
+        FILE *mode_file=fopen("/run/validloader/mode-request","r");
+        if(mode_file) {
+            char mode[24]={0};(void)fgets(mode,sizeof(mode),mode_file);fclose(mode_file);unlink("/run/validloader/mode-request");
+            if(!strcmp(mode,"pfm\n")) {FILE *request=fopen("/run/validloader/pfm-request","w");if(request)fclose(request);}
+            else if(!strcmp(mode,"menu\n") || !strcmp(mode,"flash\n")) {
+                if(child>0 && access("/run/validloader/pfm-busy",F_OK)!=0)kill(child,SIGTERM);
+                if(!strcmp(mode,"menu\n"))open_menu(&s,"USB mode control ready");
+                else {s.screen=FLASH_WAIT;s.dirty=1;}
+            }
+        }
+        if(access("/run/validloader/kexec-ready",F_OK)==0) {
+            unlink("/run/validloader/kexec-ready");
+            if(child>0){kill(child,SIGTERM);waitpid(child,NULL,0);child=0;}
+            pid_t execute=fork();if(!execute){execl("/usr/sbin/kexec","kexec","-e",(char*)NULL);_exit(127);}
+            if(execute>0)waitpid(execute,NULL,0);
+            s.screen=FLASH_ERROR;s.dirty=1;
+        }
         /* Root-only RAM request permits unattended deployment over the already
          * authenticated SSH channel. It only enters PFM; storage stays locked. */
         if(child==0 && access("/run/validloader/pfm-request",F_OK)==0) {
@@ -284,7 +362,7 @@ int main(int argc, char **argv)
         }
         if (child>0) {
             int status;pid_t ended=waitpid(child,&status,WNOHANG);
-            if(ended==child) { child=0;open_menu(&s,"Service mode closed; choose a boot mode"); }
+            if(ended==child) { child=0;local_request("menu");open_menu(&s,"Service mode closed; choose a boot mode"); }
         }
         if (s.dirty && s.screen!=LAB) {
             render(&s);
@@ -314,22 +392,16 @@ int main(int argc, char **argv)
                 for(unsigned k=0;k<4;k++)if(e[at].code==key_code[k] && has_bit(inputs[n].keys,key_code[k])) {
                     log_key(&events,k,e[at].value);
                     enum request request=key_event(&s,k,e[at].value,milliseconds());
-                    if(request==DIAGNOSTICS && child>0) { kill(child,SIGTERM); }
+                    if(request==DIAGNOSTICS && child>0) { if(access("/run/validloader/pfm-busy",F_OK)!=0)kill(child,SIGTERM); }
+                    else if(request==DIAGNOSTICS && (s.screen==FLASH_WAIT || s.screen==FLASH_ERROR))local_request("menu");
                     else if(request==DIAGNOSTICS) {
                         child=fork();
                         if(!child) { execl("/usr/sbin/validloader-lab","validloader-lab",(char*)NULL);_exit(127); }
                         if(child>0) { s.screen=LAB;publish(&s,child); }
                         else {child=0;message(&s,"Unable to start diagnostics");}
-                    } else if(request==NORMAL)message(&s,"Normal unavailable: no verified Nura boot target");
-                    else if(request==FLASH)message(&s,"Flash transport not installed in this prototype");
-                    else if(request==PFM && child==0) {
-                        if(access("/etc/validloader-pfm/device.json",R_OK)) { message(&s,"PFM has not been provisioned"); continue; }
-                        memset(pixels,0,(size_t)f.line_length*HEIGHT);
-                        child=fork();
-                        if(!child) { execl("/usr/sbin/validloader-pfm-mode","validloader-pfm-mode",(char*)NULL);_exit(127); }
-                        if(child>0) { s.screen=LAB;publish(&s,child); }
-                        else {child=0;message(&s,"Unable to start PFM");}
-                    }
+                    } else if(request==BOOT)local_request("boot");
+                    else if(request==FLASH)local_request("flash");
+                    else if(request==PFM && child==0)local_request("pfm");
                 }
             }
         }

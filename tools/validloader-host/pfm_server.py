@@ -35,6 +35,8 @@ def serve(raw,config):
             request=f.receive_json()
             if set(request)!={'op','arguments'} or not isinstance(request['op'],str) or not isinstance(request['arguments'],dict):raise P.ProtocolError('Invalid command')
             op=request['op'];a=request['arguments']
+            busy_marker=Path(config['state']).parent/'pfm-busy'
+            busy_marker.write_text(op+'\n')
             try:
                 if op=='read':
                     row,off,length=b.region(a);f.send_json({'reading':True,'bytes':length});h=hashlib.sha256()
@@ -62,6 +64,8 @@ def serve(raw,config):
                 # A failed stream cannot be resynchronized safely. Close it after
                 # one error; the next authenticated connection can query status.
                 f.send_json({'error':str(error)[:500]});raise
+            finally:
+                busy_marker.unlink(missing_ok=True)
     except (EOFError,OSError,ValueError,TimeoutError,subprocess.SubprocessError) as error:
         if f is not None:
             try:f.send_json({'error':str(error)[:500]})

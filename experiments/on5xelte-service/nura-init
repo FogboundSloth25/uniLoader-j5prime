@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Target initramfs entry: prepared ext4 image inside the qualified USERDATA.
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+fail() { echo "NURA_BOOT_FAILED: $*" >/dev/kmsg 2>/dev/null || :; while :; do sleep 60; done; }
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /run /outer /sysroot
+mount -t tmpfs -o mode=0755 tmpfs /run
+id=
+for arg in $(cat /proc/cmdline); do case "$arg" in nura.build=*) id=${arg#nura.build=};; esac; done
+[ "${#id}" = 64 ] || fail 'missing build identity'
+case "$id" in *[!0-9a-f]*) fail 'invalid build identity';; esac
+i=0
+while [ ! -b /dev/mmcblk0p24 ]; do i=$((i+1)); [ "$i" -lt 150 ] || fail 'USERDATA absent'; sleep .1; done
+[ "$(cat /sys/class/block/mmcblk0p24/start)" = 7178240 ] || fail 'USERDATA start changed'
+[ "$(cat /sys/class/block/mmcblk0p24/size)" = 23584768 ] || fail 'USERDATA size changed'
+mount -t ext4 -o rw,nosuid,nodev /dev/mmcblk0p24 /outer || fail 'outer ext4 mount'
+image=/outer/nura/system/$id/rootfs.bin
+[ -f "$image" ] && [ ! -L "$image" ] || fail 'rootfs image absent'
+losetup /dev/loop0 "$image" || fail 'loop root setup'
+mount -t ext4 -o rw /dev/loop0 /sysroot || fail 'inner root mount'
+mkdir -p /sysroot/.validloader-data /sysroot/dev /sysroot/proc /sysroot/sys /sysroot/run
+mount --move /outer /sysroot/.validloader-data
+mount --move /dev /sysroot/dev
+mount --move /proc /sysroot/proc
+mount --move /sys /sysroot/sys
+mount --move /run /sysroot/run
+chroot /sysroot /usr/bin/python3 /usr/libexec/validloader-state prepare "$id" || fail 'persistent state migration'
+for pair in 'home:home' 'etc:etc' 'flatpak:var/lib/flatpak' 'bluetooth:var/lib/bluetooth' 'AccountsService:var/lib/AccountsService'; do
+    source=${pair%%:*}; target=${pair#*:}
+    mkdir -p "/sysroot/$target"
+    mount -o bind "/sysroot/.validloader-data/nura/data/$source" "/sysroot/$target" || fail 'persistent directory bind'
+done
+exec switch_root /sysroot /sbin/init

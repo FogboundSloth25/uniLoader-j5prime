@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Actions-only Nura edge Image/rootfs builder; signs nothing and touches no phone."""
+from pathlib import Path
+import argparse
+import gzip
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[2]
+E = ROOT / 'experiments/on5xelte-service'
+
+def run(args, **kw):
+    return subprocess.run(list(map(str, args)), check=True, **kw)
+
+def git_checkout(url, path, revision):
+    run(['git', 'init', path]); run(['git', '-C', path, 'remote', 'add', 'origin', url])
+    run(['git', '-C', path, 'fetch', '--depth=1', 'origin', revision])
+    run(['git', '-C', path, 'checkout', '--detach', 'FETCH_HEAD'])
+    return subprocess.check_output(['git', '-C', path, 'rev-parse', 'HEAD'], text=True).strip()
+
+def main():
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        raise SystemExit('Linux Image builds, rootfs builds and QEMU run only in GitHub Actions')
+    p = argparse.ArgumentParser(); p.add_argument('--service-run', required=True); a = p.parse_args()
+    os.chdir(ROOT)
+    build = ROOT / 'artifacts/nura'; out = ROOT / 'dist/nura'; base = build / 'service'
+    out.mkdir(parents=True); base.mkdir(parents=True)
+    repo = os.environ['GITHUB_REPOSITORY']
+    metadata = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/{a.service_run}']))
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+    if metadata['conclusion'] != 'success':
+        raise SystemExit('Service prerequisite must be successful')
+    service_head = metadata['head_sha']
+    run(['git', 'fetch', '--depth=1', 'origin', service_head])
+    run(['git', 'diff', '--exit-code', service_head, head, '--', 'experiments/on5xelte-service/config.fragment',
+         'experiments/on5xelte-smp-verbose', 'experiments/on5xelte-usb-ssh'])
+    run(['gh', 'run', 'download', a.service_run, '--repo', repo, '--name', 'on5xelte-service-' + service_head, '--dir', base])
+    run(['sha256sum', '--check', 'SHA256SUMS'], cwd=base)
+    linux = build / 'linux'
+    revision = git_checkout('https://github.com/torvalds/linux.git', linux, 'fe6ff8d5d675c01793b9f051d16055dd4aa75244')
+    for patch in ['early-framebuffer', 'usb-cmu', 'buttons', 'pmic-irq-fault', 'binding-examples', 'touch', 'restart', 'storage']:
+        run(['git', '-C', linux, 'apply', '--check', base / 'kernel-input' / (patch + '.patch')])
+        run(['git', '-C', linux, 'apply', base / 'kernel-input' / (patch + '.patch')])
+    (linux / '.config').write_bytes((base / 'kernel-input/resolved.config').read_bytes() + b'\n' + (E / 'nura.config.fragment').read_bytes())
+    make = ['make', '-C', linux, 'ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-']
+    run([*make, 'olddefconfig'])
+    config = (linux / '.config').read_text()
+    for symbol in ['SYSVIPC', 'CGROUPS', 'NAMESPACES', 'SECCOMP', 'BLK_DEV_LOOP', 'DRM_SIMPLEDRM', 'EXT4_FS', 'INOTIFY_USER', 'AUTOFS_FS']:
+        if 'CONFIG_' + symbol + '=y' not in config:
+            raise SystemExit('Required Nura kernel option did not resolve: ' + symbol)
+    run([*make, '-j2', 'Image', 'modules'])
+    run([*make, 'INSTALL_MOD_PATH=' + str(out / 'kernel-root'), 'modules_install'])
+    shutil.copy2(linux / 'arch/arm64/boot/Image', out / 'Image')
+    shutil.copy2(linux / '.config', out / 'kernel.config')
+    shutil.copy2(base / 'phone-service/on5xelte-service.dtb', out / 'on5xelte.dtb')
+    release = subprocess.check_output([*map(str, make), '-s', 'kernelrelease'], text=True).strip()
+    (out / 'kernel.release').write_text(release + '\n')
+    pmb_path, aports = build / 'pmbootstrap', build / 'pmaports'
+    # Resolve current official edge for this new release, then pin its identities.
+    pmb_commit = git_checkout('https://gitlab.nura.eco/nura/pmbootstrap.git', pmb_path, 'main')
+    aports_commit = git_checkout('https://gitlab.nura.eco/nura/pmaports.git', aports, 'main')
+    kernel = aports / 'device/testing/linux-validloader-on5xelte'; kernel.mkdir()
+    with tarfile.open(kernel / 'kernel.tar.gz', 'w:gz') as tar:
+        tar.add(out / 'Image', arcname='Image'); tar.add(out / 'kernel.config', arcname='config')
+        tar.add(out / 'kernel-root/lib', arcname='lib')
+    checksum = hashlib.sha512((kernel / 'kernel.tar.gz').read_bytes()).hexdigest()
+    (kernel / 'APKBUILD').write_text(f'''pkgname=linux-validloader-on5xelte
+pkgver=7.4_rc5
+pkgrel=0
+pkgdesc="Qualified on5xelte mainline kernel for Nura"
+url="https://nura.eco"
+arch="aarch64"
+license="GPL-2.0-only"
+options="!check !strip !archcheck !tracedeps"
+source="kernel.tar.gz"
+package() {{
+ install -Dm644 "$srcdir/Image" "$pkgdir/boot/vmlinuz-validloader-on5xelte"
+ install -Dm644 "$srcdir/config" "$pkgdir/boot/config-validloader-on5xelte"
+ mkdir -p "$pkgdir/lib"
+ cp -a "$srcdir/lib/modules" "$pkgdir/lib/"
+}}
+sha512sums="{checksum}  kernel.tar.gz"
+''')
+    device = aports / 'device/testing/device-samsung-on5xelte'; device.mkdir()
+    deviceinfo = '''deviceinfo_format_version="0"
+deviceinfo_name="Samsung Galaxy J5 Prime"
+deviceinfo_manufacturer="Samsung"
+deviceinfo_codename="samsung-on5xelte"
+deviceinfo_year="2016"
+deviceinfo_arch="aarch64"
+deviceinfo_chassis="handset"
+deviceinfo_drm="true"
+deviceinfo_flash_method="none"
+deviceinfo_generate_bootimg="false"
+deviceinfo_screen_width="720"
+deviceinfo_screen_height="1280"
+deviceinfo_initfs_compression="gzip"
+'''
+    (device / 'deviceinfo').write_text(deviceinfo)
+    (device / 'APKBUILD').write_text('''pkgname=device-samsung-on5xelte
+pkgver=1
+pkgrel=0
+pkgdesc="Samsung Galaxy J5 Prime validloader adaptation"
+url="https://nura.eco"
+arch="aarch64"
+license="GPL-2.0-only"
+options="!check !archcheck"
+depends="postmarketos-base linux-validloader-on5xelte python3 mesa-dri-gallium openssh"
+makedepends="devicepkg-dev"
+source="deviceinfo"
+build() { devicepkg_build "$startdir" "$pkgname"; }
+package() { devicepkg_package "$startdir" "$pkgname"; }
+sha512sums="''' + hashlib.sha512(deviceinfo.encode()).hexdigest() + '''  deviceinfo"
+''')
+    cfg = build / 'pmbootstrap.cfg'
+    cfg.write_text(f'''[pmbootstrap]
+aports = {aports}
+work = {build / 'pmb-work'}
+device = samsung-on5xelte
+kernel = none
+ui = phosh
+service_manager = systemd
+user = user
+hostname = nura-on5xelte
+locale = en_US.UTF-8
+timezone = Asia/Yekaterinburg
+extra_space = 1024
+build_pkgs_on_install = True
+ssh_keys = False
+ui_extras = False
+
+[providers]
+
+[mirrors]
+''')
+    pmb = ['python3', pmb_path / 'pmbootstrap.py', '--config', cfg, '--work', build / 'pmb-work',
+           '--aports', aports, '--details-to-stdout', '-y']
+    run([*pmb, 'build', '--arch', 'aarch64', 'linux-validloader-on5xelte'])
+    run([*pmb, 'build', '--arch', 'aarch64', 'device-samsung-on5xelte'])
+    run([*pmb, 'install', '--single-partition', '--no-sparse', '--filesystem', 'ext4', '--no-sshd', '--password', '147147'])
+    export = build / 'export'; export.mkdir()
+    run([*pmb, 'export', '--no-install', export]); run([*pmb, 'shutdown'])
+    candidates = list(export.glob('*rootfs*.img')) + list(export.glob('*on5xelte*.img'))
+    candidates = sorted({p.resolve() for p in candidates})
+    candidates = [p for p in candidates if p.is_file() and p.stat().st_size > 64 << 20]
+    if len(candidates) != 1:
+        raise SystemExit('Expected exactly one exported ext4 rootfs image: ' + str(candidates))
+    shutil.copyfile(candidates[0], out / 'rootfs.img')
+    mount = build / 'rootfs-mount'; mount.mkdir()
+    run(['sudo', 'mount', '-o', 'loop', out / 'rootfs.img', mount])
+    try:
+        for src, relative in [('nura-state.py', 'usr/libexec/validloader-state'), ('nura-boot-success.service', 'etc/systemd/system/nura-boot-success.service')]:
+            target = mount / relative
+            run(['sudo', 'install', '-Dm755' if src.endswith('.py') else '-Dm644', E / src, target])
+        run(['sudo', 'mkdir', '-p', mount / 'etc/systemd/system/multi-user.target.wants'])
+        run(['sudo', 'ln', '-s', '../nura-boot-success.service', mount / 'etc/systemd/system/multi-user.target.wants/nura-boot-success.service'])
+        run(['sudo', 'sh', '-c', 'printf "%s\\n" "LIBGL_ALWAYS_SOFTWARE=1" "WLR_RENDERER_ALLOW_SOFTWARE=1" >> "$1/etc/environment"', 'sh', mount])
+        # Cortex-A53 check executes target userspace only inside Actions.
+        run(['sudo', 'cp', '/usr/bin/qemu-aarch64-static', mount / 'usr/bin/qemu-aarch64-static'])
+        run(['sudo', 'chroot', mount, '/usr/bin/qemu-aarch64-static', '-cpu', 'cortex-a53', '/sbin/init', '--version'])
+        run(['sudo', 'rm', mount / 'usr/bin/qemu-aarch64-static'])
+        package_versions = subprocess.check_output(['sudo', 'cat', mount / 'lib/apk/db/installed'])
+        (out / 'installed-apk-db.txt').write_bytes(package_versions)
+    finally:
+        run(['sudo', 'umount', mount])
+    # Reuse only the base's minimal busybox userspace, never its old /init.
+    spec = importlib.util.spec_from_file_location('nura_ci_overlay', ROOT / 'scripts/ci/on5xelte-smp-verbose-qemu.py')
+    overlay = importlib.util.module_from_spec(spec); spec.loader.exec_module(overlay)
+    initramfs = overlay.add_file((base / 'kernel-input/original-initramfs.cpio.gz').read_bytes(), 'init', (E / 'nura-init').read_bytes())
+    (out / 'initramfs').write_bytes(initramfs)
+    provenance = {'source': head, 'linux': revision, 'kernel_release': release, 'pmbootstrap': pmb_commit,
+                  'pmaports': aports_commit, 'channel': 'edge', 'service_run': a.service_run,
+                  'initial_user': 'user', 'initial_password': '147147', 'SSH': 'disabled; user may enable',
+                  'hardware_qualified': False}
+    (out / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
+    checksums = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in out.iterdir() if p.is_file()}
+    (out / 'SHA256SUMS').write_text(''.join(h + '  ' + n + '\n' for n, h in sorted(checksums.items())))
+
+if __name__ == '__main__':
+    main()

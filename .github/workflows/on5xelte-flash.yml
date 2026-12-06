@@ -1,0 +1,56 @@
+name: J5 Prime Flash and Nura edge
+on:
+  workflow_dispatch:
+    inputs:
+      service_run:
+        description: Successful fresh service-kernel run with matching source-kernel inputs
+        required: false
+        type: string
+      build_nura:
+        description: Build the full Nura kernel and rootfs after software checks
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  software:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential openssl gcc-aarch64-linux-gnu libc6-dev-arm64-cross autoconf automake binutils-aarch64-linux-gnu qemu-user
+      - run: |
+          mkdir -p dist/flash
+          python3 tools/validloader-host/flash-self-test.py > dist/flash/installer.json
+          python3 scripts/ci/on5xelte-service-native.py --out dist/flash/service
+          python3 scripts/ci/on5xelte-kexec-tools.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: on5xelte-flash-tests-${{ github.sha }}
+          path: |
+            dist/flash/
+            dist/flash-tools/
+  nura:
+    needs: software
+    if: inputs.build_nura
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential gcc-aarch64-linux-gnu libc6-dev-arm64-cross flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-user-static binfmt-support kpartx e2fsprogs util-linux python3
+          sudo update-binfmts --enable qemu-aarch64
+      - name: Build distinct Nura kernel and ready ext4 rootfs
+        run: python3 scripts/ci/on5xelte-nura-build.py --service-run '${{ inputs.service_run }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nura-edge-on5xelte-${{ github.sha }}
+          path: dist/nura/
+          if-no-files-found: error
+          retention-days: 14

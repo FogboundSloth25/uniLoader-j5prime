@@ -23,8 +23,8 @@ done
 printf 'SERVICE_INIT_REACHED\n'
 uname -a
 printf 'CPU_ONLINE='; cat /sys/devices/system/cpu/online
-# Existing independently supervised key-only USB SSH remains reachable.
-/usr/sbin/validloader-supervise usb /usr/sbin/validloader-usb-ssh >/run/validloader/usb.log 2>&1 &
+# Dedicated allowlisted USB mode control; no shell or SSH in the boot menu.
+/usr/sbin/validloader-supervise usb /usr/sbin/validloader-usb-control >/run/validloader/usb.log 2>&1 &
 # Reuse the lab supervisor slot; this process owns the screen and opens lab on request.
 /usr/sbin/validloader-supervise lab /usr/sbin/validloader-service >/run/validloader/service.log 2>&1 &
 while :; do wait; sleep 1; done
