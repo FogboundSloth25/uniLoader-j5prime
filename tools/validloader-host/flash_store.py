@@ -92,6 +92,8 @@ class Store:
         directory.mkdir(mode=0o700, exist_ok=True)
         record = read_json(directory / 'journal.json')
         if record:
+            if record['state'] == 'committed' and active == {'id': identity, 'build': record['build']}:
+                return record
             if record['id'] != identity or record['kernel_only'] != kernel_only or record['base'] != active:
                 raise ProtocolError('Resume identity or installed base changed')
             return self.status(identity)
@@ -99,7 +101,8 @@ class Store:
         if shutil.disk_usage(self.root).free < required:
             raise ProtocolError('Not enough free space for staged update: need ' + str(required) + ' bytes')
         for name, data in [('manifest.json', raw), ('manifest.sig', signature)]:
-            fd = os.open(directory / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            # No durable journal means no acknowledged payload exists yet.
+            fd = os.open(directory / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, 'wb') as f:
                 f.write(data); f.flush(); os.fsync(f.fileno())
         atomic_json(directory / 'journal.json', {'id': identity, 'build': m['build'], 'state': 'receiving',

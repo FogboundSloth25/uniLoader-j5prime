@@ -28,7 +28,14 @@ def loader(case,image,dt,ramdisk,base,phone=False,cache=False,refusal=False):
     case.mkdir(parents=True,exist_ok=True)
     run(['make','ARCH=aarch64','CROSS_COMPILE=aarch64-linux-gnu-','clean'])
     for name,b in [('Image',image),('dtb',dt),('ramdisk',ramdisk)]:(ROOT/'blob'/name).write_bytes(b)
-    config(base/('loader.config' if phone else 'qemu/loader.config'),{'CONFIG_TEXT_BASE':'0x47000000','CONFIG_LINUX_IMAGE_TEXT_OFFSET':'0x80000','CONFIG_ARM64_HANDOFF_TEST_DCACHE':'y' if cache else 'n','CONFIG_ARM64_HANDOFF_TEST_REFUSAL':'y' if refusal else 'n'})
+    config_path=base/('loader.config' if phone else 'qemu/loader.config')
+    changes={'CONFIG_TEXT_BASE':'0x47000000','CONFIG_LINUX_IMAGE_TEXT_OFFSET':'0x80000','CONFIG_ARM64_HANDOFF_TEST_DCACHE':'y' if cache else 'n','CONFIG_ARM64_HANDOFF_TEST_REFUSAL':'y' if refusal else 'n'}
+    # Legacy artifact configs predate the accepted fast-loader symbols. Preserve
+    # explicit paired-test choices, but never ask an unattended runner a question.
+    original_config=config_path.read_text()
+    for key,value in {'CONFIG_ARM64_INITRD_IN_PLACE':'y' if phone else 'n','CONFIG_ARM64_BOOT_TIMING':'y'}.items():
+        if not re.search(r'^(?:'+key+r'=|# '+key+r' is not set)',original_config,re.M):changes[key]=value
+    config(config_path,changes)
     run(['make','ARCH=aarch64','CROSS_COMPILE=aarch64-linux-gnu-','silentoldconfig'])
     run(['make','ARCH=aarch64','CROSS_COMPILE=aarch64-linux-gnu-',f'-j{os.cpu_count()}'])
     raw=(ROOT/'uniLoader').read_bytes();(case/'uniLoader.bin').write_bytes(raw)

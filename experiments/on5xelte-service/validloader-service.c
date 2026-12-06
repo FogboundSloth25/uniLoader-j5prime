@@ -29,7 +29,7 @@
 #define BIT_WORDS(n) (((n) + BITS_PER_WORD) / BITS_PER_WORD)
 static const unsigned key_code[] = {KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_POWER, KEY_HOMEPAGE};
 static const char *const key_name[] = {"vol+", "vol-", "power_button", "home_button"};
-enum screen { SPLASH, MENU, LAB, FLASH_WAIT, FLASH_PROGRESS, FLASH_ERROR };
+enum screen { SPLASH, MENU, LAB, FLASH_WAIT, FLASH_PROGRESS, FLASH_ERROR, FLASH_DONE };
 enum request { NONE, BOOT, FLASH, PFM, DIAGNOSTICS };
 struct state {
     enum screen screen;
@@ -84,7 +84,7 @@ static enum request key_event(struct state *s, unsigned k, int value, int64_t no
     if (!s->armed[k]) return NONE;
     s->armed[k] = 0;
     if (s->screen == LAB) return k == 3 ? DIAGNOSTICS : NONE;
-    if (s->screen == FLASH_WAIT || s->screen == FLASH_ERROR) return k == 3 ? DIAGNOSTICS : NONE;
+    if (s->screen == FLASH_WAIT || s->screen == FLASH_ERROR || s->screen == FLASH_DONE) return k == 3 ? DIAGNOSTICS : NONE;
     if (s->screen != MENU) return NONE;
     if (k == 3) return DIAGNOSTICS;
     if (k == 2 && !s->held[0] && !s->held[1])
@@ -121,11 +121,11 @@ static void render(struct state *s)
     if (s->screen == FLASH_WAIT) {
         centered_text(632, 1, 0xffffffff, "Flash Mode, waiting..."); return;
     }
-    if (s->screen == FLASH_PROGRESS) {
+    if (s->screen == FLASH_PROGRESS || s->screen == FLASH_DONE) {
         centered_text(310, 3, 0xffffffff, "validloader");
         rectangle(100, 635, 520, 10, 0xff303034);
         rectangle(100, 635, 520 * s->progress / 1000, 10, 0xfff5f5f7);
-        centered_text(1040, 1, 0xfff5f5f7, "Flashing... DO NOT DISCONNECT YOUR DEVICE."); return;
+        centered_text(1040, 1, 0xfff5f5f7, s->screen==FLASH_DONE ? "Flash complete. You may disconnect your device." : "Flashing... DO NOT DISCONNECT YOUR DEVICE."); return;
     }
     if (s->screen == FLASH_ERROR) {
         centered_text(540, 2, 0xffffffff, "Flash Mode");
@@ -236,7 +236,8 @@ static void control_state(struct state *s)
     }
     fclose(f);enum screen target=s->screen;
     if(!strcmp(mode,"flash"))target=FLASH_WAIT;
-    else if(!strcmp(mode,"receiving") || !strcmp(mode,"verifying") || !strcmp(mode,"done"))target=FLASH_PROGRESS;
+    else if(!strcmp(mode,"receiving") || !strcmp(mode,"verifying"))target=FLASH_PROGRESS;
+    else if(!strcmp(mode,"done"))target=FLASH_DONE;
     else if(!strcmp(mode,"flash-error"))target=FLASH_ERROR;
     if(progress<0)progress=0;
     if(progress>1000)progress=1000;
@@ -395,7 +396,7 @@ int main(int argc, char **argv)
                     log_key(&events,k,e[at].value);
                     enum request request=key_event(&s,k,e[at].value,milliseconds());
                     if(request==DIAGNOSTICS && child>0) { if(access("/run/validloader/pfm-busy",F_OK)!=0)kill(child,SIGTERM); }
-                    else if(request==DIAGNOSTICS && (s.screen==FLASH_WAIT || s.screen==FLASH_ERROR))local_request("menu");
+                    else if(request==DIAGNOSTICS && (s.screen==FLASH_WAIT || s.screen==FLASH_ERROR || s.screen==FLASH_DONE))local_request("menu");
                     else if(request==DIAGNOSTICS) {
                         child=fork();
                         if(!child) { execl("/usr/sbin/validloader-lab","validloader-lab",(char*)NULL);_exit(127); }
