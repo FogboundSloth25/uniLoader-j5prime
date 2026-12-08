@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Actions-only real Nura image -> production init -> systemd -> Phosh greeter."""
 from pathlib import Path
+from collections import Counter
 import argparse
 import hashlib
 import importlib.util
@@ -9,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -37,6 +39,13 @@ for n in $(seq 1 240); do
     if [ -s /.validloader-data/nura/state/boot-success.json ]; then
         cat /.validloader-data/nura/state/boot-success.json
         echo NURA_FULL_UI_READY
+        sleep 30
+        journalctl -b -t phrog -t phoc -n 100 --no-pager
+        if python3 -c 'import runpy; assert runpy.run_path("/usr/libexec/validloader-state")["graphical_ready"]()'; then
+            echo NURA_GREETER_SETTLED
+        else
+            echo NURA_FULL_UI_FAILED
+        fi
         while :; do sleep 60; done
     fi
     if [ "$((n % 5))" = 0 ]; then
@@ -118,7 +127,7 @@ while :; do sleep 60; done
                     text = (out / 'console.txt').read_text(errors='replace')
                     if any(marker in text for marker in ['Kernel panic', 'NURA_FULL_UI_FAILED', 'NURA_BOOT_FAILED:']):
                         raise AssertionError(text[-12000:])
-                    if 'NURA_FULL_UI_READY' in text:
+                    if 'NURA_GREETER_SETTLED' in text:
                         break
                     assert proc.poll() is None, text[-10000:]
                     time.sleep(.5)
@@ -133,6 +142,10 @@ while :; do sleep 60; done
                 pixels = (out / 'framebuffer.bin').read_bytes()
                 assert len(set(pixels)) > 10, 'Graphical-ready processes did not paint the framebuffer'
                 module('nura_ui_png', 'on5xelte-framebuffer-audit.py').png(out / 'phosh.png', pixels)
+                colors = Counter(struct.iter_unpack('<I', pixels))
+                # A startup spinner technically paints pixels but is not a
+                # completed greeter. Keep the PNG even when this gate fails.
+                assert len(pixels) // 4 - max(colors.values()) > len(pixels) // 400, 'Only a spinner or nearly blank background was rendered'
             finally:
                 proc.terminate()
                 try:
@@ -143,7 +156,7 @@ while :; do sleep 60; done
         'rootfs': 'actual generated Nura edge ext4 image with fixture-only serial observer',
         'init': 'production nura-init with explicit virtio geometry substitution',
         'graphical_success': 'production acknowledgement requires phoc and phrog/phosh, Wayland socket and DRM card',
-        'framebuffer': 'actual simpledrm scanout RAM captured', 'CPU': 'Cortex-A53, four CPUs',
+        'framebuffer': 'actual simpledrm scanout RAM captured after 30 seconds with the graphical session still alive; non-background area exceeds 1%', 'CPU': 'Cortex-A53, four CPUs',
         'hardware': 'Exynos MMC/USB/input/PHY not emulated', 'initramfs': proof}, indent=2) + '\n')
 
 if __name__ == '__main__':
