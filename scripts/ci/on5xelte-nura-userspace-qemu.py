@@ -66,11 +66,17 @@ while :; do sleep 60; done
                 'usr/libexec/nura-ci-report': reporter,
                 'etc/systemd/system/nura-ci-report.service': '[Unit]\nAfter=basic.target\n[Service]\nExecStart=/usr/libexec/nura-ci-report\n',
                 'etc/systemd/system/nura-boot-failure.service.d/ci.conf': '[Service]\nExecStart=\nExecStart=/bin/true\n',
-                'etc/systemd/system/greetd.service.d/ci-no-input.conf': '[Service]\nEnvironment=WLR_LIBINPUT_NO_DEVICES=1\n',
             }
+            # greetd sanitizes the greeter's environment. A service-level
+            # Environment= does not reach phoc; set this fixture-only exception
+            # inside the greeter session wrapper after that boundary.
+            wrapper = 'usr/libexec/phrog-greetd-session'
+            original_wrapper = subprocess.check_output(['sudo', 'cat', mount / wrapper], text=True)
+            assert original_wrapper.startswith('#!/bin/bash\n')
+            files[wrapper] = original_wrapper.replace('#!/bin/bash\n', '#!/bin/bash\nexport WLR_LIBINPUT_NO_DEVICES=1\n', 1)
             for name, data in files.items():
                 src = tmp / ('file-' + str(len(list(tmp.glob('file-*'))))); src.write_text(data)
-                run(['sudo', 'install', '-Dm755' if name.endswith('nura-ci-report') else '-Dm644', src, mount / name])
+                run(['sudo', 'install', '-Dm755' if name in ['usr/libexec/nura-ci-report', wrapper] else '-Dm644', src, mount / name])
             run(['sudo', 'ln', '-s', '../nura-ci-report.service', mount / 'etc/systemd/system/multi-user.target.wants/nura-ci-report.service'])
             run(['sudo', 'ln', '-sf', '/dev/null', mount / 'etc/systemd/system/nura-usb.service'])
         finally:
