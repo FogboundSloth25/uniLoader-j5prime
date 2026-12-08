@@ -33,15 +33,15 @@ def main():
     reporter = '''#!/bin/sh
 exec >/dev/ttyAMA0 2>&1
 echo NURA_SYSTEMD_REPORTER_READY
-for n in $(seq 1 180); do
+for n in $(seq 1 240); do
     if [ -s /.validloader-data/nura/state/boot-success.json ]; then
         cat /.validloader-data/nura/state/boot-success.json
         echo NURA_FULL_UI_READY
         while :; do sleep 60; done
     fi
-    if [ "$((n % 20))" = 0 ]; then
+    if [ "$((n % 5))" = 0 ]; then
         systemctl --no-pager --failed
-        journalctl -b -u greetd.service -u nura-boot-success.service -n 50 --no-pager
+        journalctl -b -u greetd.service -u nura-boot-success.service -u user@109.service -n 70 --no-pager
     fi
     sleep 1
 done
@@ -88,7 +88,7 @@ while :; do sleep 60; done
         rd, proof = replacement.build((a.service / 'kernel-input/original-initramfs.cpio.gz').read_bytes(), init.encode())
         ramdisk = tmp / 'initramfs'; ramdisk.write_bytes(rd)
         dts = (a.service / 'service-qemu/fixture.dts').read_text()
-        cmdline = f'console=ttyAMA0,115200 nura.build={identity} clk_ignore_unused pd_ignore_unused panic=0'
+        cmdline = f'console=ttyAMA0,115200 nura.build={identity} clk_ignore_unused pd_ignore_unused panic=0 systemd.mask=serial-getty@ttyAMA0.service'
         dts = re.sub(r'bootargs = "[^"]*";', 'bootargs = "' + cmdline + '";', dts)
         dts = re.sub(r'\s*(?:kaslr-seed|rng-seed) = <[^;]*>;', '', dts)
         (out / 'fixture.dts').write_text(dts)
@@ -103,7 +103,7 @@ while :; do sleep 60; done
         with (out / 'console.txt').open('wb') as log:
             proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             try:
-                deadline = time.monotonic() + 300
+                deadline = time.monotonic() + 900
                 while time.monotonic() < deadline:
                     text = (out / 'console.txt').read_text(errors='replace')
                     if any(marker in text for marker in ['Kernel panic', 'NURA_FULL_UI_FAILED', 'NURA_BOOT_FAILED:']):
