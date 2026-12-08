@@ -27,6 +27,7 @@ cleanup() {
     set +e
     printf 'PFM cleanup begin\n' >>"$state/mode.log"
     if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; fi
+    rm -f "$state/network-ready" "$state/descriptors-ready"
     if [ "$shared" = 0 ] && [ -r "$g/UDC" ] && [ -n "$(cat "$g/UDC")" ]; then
         printf '\n' >"$g/UDC" || echo 'PFM unbind failed' >>"$state/mode.log"
     fi

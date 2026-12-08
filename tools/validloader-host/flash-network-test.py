@@ -48,7 +48,22 @@ def main():
             return code, value
         try:
             assert request('GET', 'status')[1]['mode'] == 'menu'
+            assert request('POST', 'mode', {'mode': 'pfm'})[1]['pfm_ready'] is False
+            (server.RUN / 'pfm').mkdir()
+            (server.RUN / 'pfm/network-ready').touch()
+            assert request('GET', 'status')[1]['pfm_ready'] is False
+            (server.RUN / 'service-status').write_text('state=service\nlab_pid=123\n')
+            (server.RUN / 'mode-request').unlink()
+            assert request('GET', 'status')[1]['pfm_ready'] is False
+            (server.RUN / 'pfm-active').touch()
+            assert request('GET', 'status')[1]['mode_ready'] is True
+            (server.RUN / 'pfm-active').unlink()
+            assert request('GET', 'status')[1]['pfm_ready'] is False
             assert request('POST', 'mode', {'mode': 'flash'})[0] == 200
+            assert request('GET', 'status')[1]['mode_ready'] is False
+            (server.RUN / 'service-status').write_text('state=flash\nlab_pid=0\n')
+            (server.RUN / 'mode-request').unlink()
+            assert request('GET', 'status')[1]['mode_ready'] is True
             assert request('POST', 'mode', {'mode': 'shell'})[0] == 409
             assert request('POST', 'mode', ['mode'])[0] == 409
             assert request('GET', '../etc/shadow')[0] == 404
@@ -75,7 +90,7 @@ def main():
             assert request('POST', 'mode', {'mode': 'flash'})[0] == 200
             assert request('POST', 'factory-reset', {'erase_user_data': True})[1]['system_preserved']
             package.close()
-            print(json.dumps({'result': 'PASS', 'checks': 13, 'transport': 'actual HTTP over loopback',
+            print(json.dumps({'result': 'PASS', 'checks': 21, 'transport': 'actual HTTP over loopback',
                               'storage': 'temporary regular files', 'USB_hardware': 'not tested'}))
         finally:
             listener.shutdown(); listener.server_close(); thread.join(timeout=3)

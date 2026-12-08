@@ -55,7 +55,7 @@ def single_write_allowed(envelope, key, card, boot_id, row, offset, length, sha2
     payload = signed_payload(envelope, key)
     expected = {'version', 'board', 'cid', 'life_time', 'pre_eol', 'nonce', 'scope', 'boot_id',
                 'expires', 'target', 'offset', 'length', 'sha256'}
-    now = int(time.time()) if now is None else now
+    now = int(time.monotonic()) if now is None else now
     if set(payload) != expected or payload['scope'] != 'pfm-single-write':
         raise ProtocolError('Media policy does not authorize a PFM transaction')
     match_card(payload, card)

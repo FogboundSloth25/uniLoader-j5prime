@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import time
 from pfm_protocol import canonical, ed25519_sign, ProtocolError
 from wear_policy import DOMAIN, match_card
 
@@ -42,7 +41,9 @@ def main():
         if not 0 < size <= 64 << 20:
             raise ProtocolError('Permit authorizes one bounded transaction, at most 64 MiB')
         h.update(bytes(-size % 512))
-        value.update(boot_id=info['boot_id'], expires=int(time.time()) + 3600,
+        if type(info.get('uptime_seconds')) is not int or info['uptime_seconds'] < 0:
+            raise ProtocolError('Authenticated device uptime is required for a boot-bound permit')
+        value.update(boot_id=info['boot_id'], expires=info['uptime_seconds'] + 3600,
                      target=a.target, offset=a.offset, length=(size+511)//512*512, sha256=h.hexdigest())
     signature = ed25519_sign(DOMAIN + canonical(value), a.signing_key)
     with a.out.open('x') as f:

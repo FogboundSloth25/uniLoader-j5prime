@@ -141,6 +141,7 @@ class Backend:
             if not self.fixture:
                 from wear_policy import card_identity
                 value['media']=card_identity();value['boot_id']=Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+                value['uptime_seconds']=int(__import__('time').monotonic())
             return value
         if op=='partitions':return {'partitions':self.list()}
         if op=='status':return self.status()

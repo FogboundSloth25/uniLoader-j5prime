@@ -37,10 +37,20 @@ class Controller:
         os.replace(temp, RUN / 'ui-state')
 
     def status(self):
+        try:
+            native = dict(line.split('=', 1) for line in (RUN / 'service-status').read_text().splitlines() if '=' in line)
+        except OSError:
+            native = {}
+        pending = (RUN / 'mode-request').exists() or (RUN / 'pfm-request').exists()
+        pfm_ready = (self.mode == 'pfm' and not pending and native.get('state') == 'service' and
+                     int(native.get('lab_pid', '0')) > 0 and (RUN / 'pfm-active').is_file() and
+                     (RUN / 'pfm/network-ready').is_file())
+        mode_ready = pfm_ready if self.mode == 'pfm' else (not pending and
+                     not (RUN / 'pfm-active').exists() and native.get('state') == self.mode)
         return {'protocol': 1, 'mode': self.mode, 'progress': self.progress,
                 'error': self.error, 'transaction': self.transaction,
                 'modes': ['boot', 'flash', 'pfm'], 'storage_auth': 'PFM unchanged',
-                'pfm_ready': self.mode == 'pfm' and (RUN / 'pfm/network-ready').is_file()}
+                'pfm_ready': pfm_ready, 'mode_ready': mode_ready}
 
     def busy(self):
         return (RUN / 'pfm-busy').exists()

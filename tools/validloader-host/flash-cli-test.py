@@ -32,9 +32,24 @@ def main():
         rejects(lambda: cli.loader_options(args, SimpleNamespace(manifest={'components': {}})))
         class Connection:
             device = {'usb_path': '1-7'}
-            def __init__(self): self.calls = []
+            def __init__(self): self.calls = []; self.mode = 'menu'
             def call(self, method, path, value=None):
-                self.calls.append((method, path, value)); return {'pfm_ready': True}
+                self.calls.append((method, path, value))
+                if path == 'mode': self.mode = value['mode']
+                return {'mode': self.mode, 'mode_ready': True, 'pfm_ready': self.mode == 'pfm'}
+        # An isolated or old service can accept requests without changing the UI.
+        class Unwired(Connection):
+            def call(self, method, path, value=None):
+                return {'mode': 'pfm', 'pfm_ready': False}
+        rejects(lambda: cli.request_mode(Unwired(), 'pfm', timeout=0))
+        class Delayed(Connection):
+            def call(self, method, path, value=None):
+                result = super().call(method, path, value)
+                if len(self.calls) < 3: result['mode_ready'] = result['pfm_ready'] = False
+                return result
+        with patch.object(cli.time, 'sleep', lambda _: None):
+            assert cli.request_mode(Delayed(), 'pfm')['pfm_ready'] is True
+        assert cli.request_mode(Connection(), 'boot')['boot_verified'] is False
         connection = Connection(); calls = []
         def fake_pfm(command, **kwargs):
             calls.append(command)
@@ -60,7 +75,9 @@ def main():
     print(json.dumps({'result': 'PASS', 'checks': ['explicit loader flag and required credentials',
           'package must contain loader', 'BOOT routed only through existing authenticated PFM client',
           'verified receipt before returning Flash', 'existing receipt refuses duplicate write',
-          'ambiguous raw write never retried'], 'scope': 'dispatch and refusal flow; PFM and USB are mocked; zero hardware actions'}))
+          'ambiguous raw write never retried', 'unwired mode request fails',
+          'delayed PFM readiness awaited', 'Boot request does not claim a verified boot'],
+          'scope': 'dispatch and refusal flow; PFM and USB are mocked; zero hardware actions'}))
 
 if __name__ == '__main__':
     main()

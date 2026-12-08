@@ -76,6 +76,24 @@ def connect_wait(usb_path, timeout=120):
             last = e; time.sleep(.5)
     raise ProtocolError('USB device did not become ready: ' + str(last))
 
+def request_mode(connection, mode, timeout=20):
+    result = connection.call('POST', 'mode', {'mode': mode})
+    # Boot deliberately reboots; an accepted request is not proof of a booted OS.
+    if mode == 'boot':
+        return {**result, 'request_accepted': True, 'boot_verified': False}
+    deadline = time.monotonic() + timeout
+    while True:
+        result = connection.call('GET', 'status')
+        if result.get('error'):
+            raise ProtocolError(result['error'])
+        if result.get('mode') == mode and result.get('mode_ready') is True:
+            if mode != 'pfm' or result.get('pfm_ready') is True:
+                return result
+        if time.monotonic() >= deadline:
+            raise ProtocolError(mode.upper() + ' did not become ready. The mode request was accepted, '
+                                'but the installed menu did not complete it; no storage write attempted.')
+        time.sleep(.25)
+
 def loader_options(args, package):
     if not args.update_loader:
         return
@@ -102,14 +120,7 @@ def update_loader(args, package, connection):
             for _, data in package.chunks('loader'):
                 f.write(data)
             f.flush(); os.fsync(f.fileno())
-        connection.call('POST', 'mode', {'mode': 'pfm'})
-        ready = time.monotonic() + 15
-        while time.monotonic() < ready:
-            if connection.call('GET', 'status').get('pfm_ready'):
-                break
-            time.sleep(.25)
-        else:
-            raise ProtocolError('PFM listener did not become ready; no BOOT write attempted')
+        request_mode(connection, 'pfm')
         command = [sys.executable, str(Path(__file__).with_name('validloader-pfm.py')),
                    '--config', str(args.pfm_config), '--programmer', str(args.programmer),
                    '--usb-path', connection.device['usb_path'], '--transport', 'usb-ecm', '--yes',
@@ -123,7 +134,7 @@ def update_loader(args, package, connection):
             raise ProtocolError('PFM did not confirm verified BOOT; inspect receipt and device status')
         if result.stderr:
             print(result.stderr.rstrip(), file=sys.stderr)
-        connection.call('POST', 'mode', {'mode': 'flash'})
+        request_mode(connection, 'flash')
         return receipt
 
 def main():
@@ -175,7 +186,7 @@ def main():
                       ('BOOT will be replaced through authenticated PFM after the system is verified.' if a.update_loader else
                        'Use --update-loader with PFM credentials to install it.'), file=sys.stderr)
             c = connect_wait(a.usb_path)
-            c.call('POST', 'mode', {'mode': 'flash'})
+            request_mode(c, 'flash')
             begin = {'manifest': base64.b64encode(package.raw).decode(),
                      'signature': base64.b64encode(package.signature).decode(),
                      'kernel_only': a.kernel_only, 'erase_userdata': a.erase_userdata,
@@ -185,7 +196,7 @@ def main():
             except (OSError, http.client.HTTPException):
                 begin['erase_userdata'] = False; begin['restart_committed'] = False
                 c = connect_wait(a.usb_path)
-                c.call('POST', 'mode', {'mode': 'flash'})
+                request_mode(c, 'flash')
                 result = c.call('POST', 'begin', begin)
             # Never replay a formatting request after an ambiguous USB failure.
             begin['erase_userdata'] = False
@@ -202,7 +213,7 @@ def main():
                         except (OSError, http.client.HTTPException):
                             print('USB disconnected. Waiting to resume the same verified package...', file=sys.stderr)
                             c = connect_wait(a.usb_path)
-                            c.call('POST', 'mode', {'mode': 'flash'})
+                            request_mode(c, 'flash')
                             result = c.call('POST', 'begin', begin)
                     done = sum(min(result['chunks'][n] * (4 << 20), package.manifest['components'][n]['size']) for n in names)
                     if not a.json:
@@ -216,7 +227,7 @@ def main():
                 except (OSError, http.client.HTTPException):
                     print('USB disconnected during verification. Checking the durable transaction...', file=sys.stderr)
                     c = connect_wait(a.usb_path)
-                    c.call('POST', 'mode', {'mode': 'flash'})
+                    request_mode(c, 'flash')
                     result = c.call('POST', 'begin', begin)
             if not a.json:
                 print('\nFlash verified successfully.', file=sys.stderr)
@@ -229,11 +240,11 @@ def main():
         if a.command == 'status':
             result = c.call('GET', 'status')
         elif a.command == 'mode':
-            result = c.call('POST', 'mode', {'mode': a.mode})
+            result = request_mode(c, a.mode)
         elif a.command == 'factory-reset':
             if not a.yes_erase_user_data:
                 raise ProtocolError('Factory reset erases user data. Pass --yes-erase-user-data to confirm.')
-            c.call('POST', 'mode', {'mode': 'flash'})
+            request_mode(c, 'flash')
             result = c.call('POST', 'factory-reset', {'erase_user_data': True})
         else:
             result = c.call('GET', 'logs')
