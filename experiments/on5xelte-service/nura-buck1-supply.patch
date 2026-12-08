@@ -1,0 +1,193 @@
+diff --git a/drivers/mfd/s2mpu06.c b/drivers/mfd/s2mpu06.c
+index 23403c7..8819671 100644
+--- a/drivers/mfd/s2mpu06.c
++++ b/drivers/mfd/s2mpu06.c
+@@ -126,6 +126,9 @@ static const struct resource s2mpu06_pwrkey_res[] = {
+ };
+ 
+ static const struct mfd_cell s2mpu06_cells[] = {
++#if IS_ENABLED(CONFIG_REGULATOR_S2MPU06_FIRMWARE)
++	{ .name = "s2mpu06-buck1-firmware" },
++#endif
+ 	{
+ 		.name = "s2mpu06-pwrkey",
+ 		.num_resources = ARRAY_SIZE(s2mpu06_pwrkey_res),
+diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
+index 83a76b7..dbccc6d 100644
+--- a/drivers/regulator/Kconfig
++++ b/drivers/regulator/Kconfig
+@@ -1916,4 +1916,12 @@ config REGULATOR_QCOM_LABIBB
+ 	  boost regulator and IBB can be used as a negative boost regulator
+ 	  for LCD display panel.
+ 
++config REGULATOR_S2MPU06_FIRMWARE
++	tristate "on5xelte firmware-owned S2MPU06 BUCK1 supply"
++	depends on MFD_S2MPU06 && OF
++	help
++	  Expose the already-enabled shared BUCK1 supply on on5xelte/Exynos7570.
++	  Read back the real programmed voltage. No PMIC writes, voltage scaling,
++	  or enabling an off rail are supported; firmware retains rail ownership.
++
+ endif
+diff --git a/drivers/regulator/Makefile b/drivers/regulator/Makefile
+index 6aabcc5..27f4d83 100644
+--- a/drivers/regulator/Makefile
++++ b/drivers/regulator/Makefile
+@@ -222,3 +222,5 @@ obj-$(CONFIG_REGULATOR_WM8400) += wm8400-regulator.o
+ obj-$(CONFIG_REGULATOR_WM8994) += wm8994-regulator.o
+ 
+ ccflags-$(CONFIG_REGULATOR_DEBUG) += -DDEBUG
++
++obj-$(CONFIG_REGULATOR_S2MPU06_FIRMWARE) += s2mpu06-buck1-firmware.o
+diff --git a/drivers/regulator/s2mpu06-buck1-firmware.c b/drivers/regulator/s2mpu06-buck1-firmware.c
+new file mode 100644
+index 0000000..6478791
+--- /dev/null
++++ b/drivers/regulator/s2mpu06-buck1-firmware.c
+@@ -0,0 +1,146 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++	* Observe the firmware-owned shared BUCK1 rail on on5xelte/Exynos7570.
++	* This is a real supply provider, not a fixed-voltage substitute. It never
++	* writes PMIC registers, changes voltage, or enables a firmware-disabled rail.
++	* get_voltage reports the programmed selector, not an ADC measurement.
++	*/
++#include <linux/bits.h>
++#include <linux/err.h>
++#include <linux/mfd/samsung/s2mpu06.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/machine.h>
++#include <linux/slab.h>
++
++#define BUCK1_CTRL       0x13
++#define BUCK1_OUT2       0x15
++#define BUCK1_MODE_MASK  GENMASK(7, 6)
++
++static int s2mpu06_buck1_enabled(struct regulator_dev *rdev)
++{
++	struct s2mpu06 *s2m = rdev_get_drvdata(rdev);
++	unsigned int value;
++	int ret;
++
++	ret = regmap_read(s2m->pmic, BUCK1_CTRL, &value);
++	if (ret)
++		return ret;
++	return !!(value & BUCK1_MODE_MASK);
++}
++
++static int s2mpu06_buck1_voltage(struct regulator_dev *rdev)
++{
++	struct s2mpu06 *s2m = rdev_get_drvdata(rdev);
++	unsigned int selector, again;
++	int ret;
++
++	ret = regmap_read(s2m->pmic, BUCK1_OUT2, &selector);
++	if (ret)
++		return ret;
++	ret = regmap_read(s2m->pmic, BUCK1_OUT2, &again);
++	if (ret)
++		return ret;
++	if (selector != again)
++		return -EAGAIN;
++	return 400000 + 6250 * selector;
++}
++
++static int s2mpu06_buck1_enable(struct regulator_dev *rdev)
++{
++	int enabled = s2mpu06_buck1_enabled(rdev);
++
++	if (enabled < 0)
++		return enabled;
++	return enabled ? 0 : -EPERM;
++}
++
++static int s2mpu06_buck1_disable(struct regulator_dev *rdev)
++{
++	/* CPU, memory and other firmware-owned consumers share this rail. */
++	return 0;
++}
++
++static const struct regulator_ops s2mpu06_buck1_ops = {
++	.is_enabled = s2mpu06_buck1_enabled,
++	.get_voltage = s2mpu06_buck1_voltage,
++	.enable = s2mpu06_buck1_enable,
++	.disable = s2mpu06_buck1_disable,
++};
++
++static const struct regulator_desc s2mpu06_buck1_desc = {
++	.name = "s2mpu06-buck1-firmware",
++	.type = REGULATOR_VOLTAGE,
++	.owner = THIS_MODULE,
++	.ops = &s2mpu06_buck1_ops,
++	/* No of_match: never parse voltage-changing DT constraints. */
++};
++
++static int s2mpu06_buck1_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct s2mpu06 *s2m = dev_get_drvdata(dev->parent);
++	struct regulator_config config = {};
++	struct regulator_init_data *init;
++	struct regulator_dev *rdev;
++	struct device_node *regs, *node;
++	unsigned int control;
++	int ret;
++
++	if (!of_machine_is_compatible("samsung,on5xelte") ||
++	    !of_machine_is_compatible("samsung,exynos7570"))
++		return -ENODEV;
++	if (!s2m || !s2m->pmic)
++		return -EPROBE_DEFER;
++	regs = of_get_child_by_name(dev->parent->of_node, "regulators");
++	if (!regs)
++		return dev_err_probe(dev, -ENODEV, "missing regulators node\n");
++	node = of_get_child_by_name(regs, "buck1");
++	of_node_put(regs);
++	if (!node)
++		return dev_err_probe(dev, -ENODEV, "missing buck1 supply node\n");
++	if (!of_device_is_available(node)) {
++		ret = -ENODEV;
++		goto out;
++	}
++	ret = regmap_read(s2m->pmic, BUCK1_CTRL, &control);
++	if (ret)
++		goto out;
++	if (!(control & BUCK1_MODE_MASK)) {
++		ret = -EPERM;
++		goto out;
++	}
++	init = devm_kzalloc(dev, sizeof(*init), GFP_KERNEL);
++	if (!init) {
++		ret = -ENOMEM;
++		goto out;
++	}
++	init->constraints.name = "BUCK1 firmware-owned";
++	init->constraints.valid_ops_mask = REGULATOR_CHANGE_STATUS;
++	init->constraints.boot_on = true;
++	init->constraints.always_on = true;
++	config.dev = dev;
++	config.driver_data = s2m;
++	config.init_data = init;
++	config.of_node = node;
++	config.regmap = s2m->pmic;
++	rdev = devm_regulator_register(dev, &s2mpu06_buck1_desc, &config);
++	ret = PTR_ERR_OR_ZERO(rdev);
++	if (!ret)
++		dev_info(dev, "firmware-owned BUCK1 supply; no voltage or rail writes\n");
++out:
++	of_node_put(node);
++	return ret;
++}
++
++static struct platform_driver s2mpu06_buck1_driver = {
++	.driver.name = "s2mpu06-buck1-firmware",
++	.probe = s2mpu06_buck1_probe,
++};
++module_platform_driver(s2mpu06_buck1_driver);
++MODULE_ALIAS("platform:s2mpu06-buck1-firmware");
++MODULE_DESCRIPTION("on5xelte firmware-owned S2MPU06 BUCK1 observer supply");
++MODULE_LICENSE("GPL");
