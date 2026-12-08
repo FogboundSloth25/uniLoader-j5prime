@@ -42,10 +42,14 @@ for n in $(seq 1 240); do
     if [ "$((n % 5))" = 0 ]; then
         systemctl --no-pager --failed
         journalctl -b -u greetd.service -u nura-boot-success.service -u user@109.service -n 70 --no-pager
+        journalctl -b -t phrog -t phoc -n 100 --no-pager
+        systemctl show greetd.service nura-boot-success.service -p ActiveState -p SubState -p Result
     fi
     sleep 1
 done
 journalctl -b -n 160 --no-pager
+journalctl -b -t phrog -t phoc --no-pager
+systemctl --no-pager status greetd.service nura-boot-success.service
 echo NURA_FULL_UI_FAILED
 while :; do sleep 60; done
 '''

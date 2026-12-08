@@ -270,8 +270,9 @@ ui_extras = False
         run(['sudo', 'sh', '-c', 'printf "%s\\n" "LIBGL_ALWAYS_SOFTWARE=1" "WLR_RENDERER_ALLOW_SOFTWARE=1" >> "$1/etc/environment"', 'sh', mount])
         # The deliberately small target kernel omits core dumps. Do not let
         # systemd repeatedly start a registrar for a nonexistent kernel API.
-        run(['sudo', 'mkdir', '-p', mount / 'etc/systemd/system/systemd-coredump-register.service.d'])
-        run(['sudo', 'sh', '-c', 'printf "%s\\n" "[Unit]" "ConditionPathExists=/proc/sys/kernel/core_pattern" > "$1/etc/systemd/system/systemd-coredump-register.service.d/kernel-support.conf"', 'sh', mount])
+        for unit in ['systemd-coredump-register.service', 'systemd-coredumpd.service']:
+            run(['sudo', 'mkdir', '-p', mount / ('etc/systemd/system/' + unit + '.d')])
+            run(['sudo', 'sh', '-c', 'printf "%s\\n" "[Unit]" "ConditionPathExists=/proc/sys/kernel/core_pattern" > "$1"', 'sh', mount / ('etc/systemd/system/' + unit + '.d/kernel-support.conf')])
         # Cortex-A53 check executes target userspace only inside Actions.
         run(['sudo', 'cp', '/usr/bin/qemu-aarch64-static', mount / 'usr/bin/qemu-aarch64-static'])
         run(['sudo', 'chroot', mount, '/usr/bin/qemu-aarch64-static', '-cpu', 'cortex-a53', '/sbin/init', '--version'])
