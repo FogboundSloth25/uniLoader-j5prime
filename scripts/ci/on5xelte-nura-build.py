@@ -256,6 +256,15 @@ ui_extras = False
         for src, relative in [('nura-state.py', 'usr/libexec/validloader-state'), ('nura-boot-success.service', 'etc/systemd/system/nura-boot-success.service'), ('nura-boot-failure.service', 'etc/systemd/system/nura-boot-failure.service')]:
             target = mount / relative
             run(['sudo', 'install', '-Dm755' if src.endswith('.py') else '-Dm644', E / src, target])
+        for src, relative in [('nura-usb.py', 'usr/libexec/nura-usb.py'),
+                              ('nura-usb-control', 'usr/libexec/nura-usb-control'),
+                              ('nura-usb.service', 'etc/systemd/system/nura-usb.service')]:
+            run(['sudo', 'install', '-Dm644' if src.endswith('.service') else '-Dm755', E / src, mount / relative])
+        run(['sudo', 'install', '-Dm755', ROOT / 'experiments/on5xelte-usb-ssh/validloader-find-udc', mount / 'usr/sbin/validloader-find-udc'])
+        run(['sudo', 'mkdir', '-p', mount / 'etc/systemd/system/multi-user.target.wants',
+             mount / 'usr/lib/NetworkManager/conf.d'])
+        run(['sudo', 'ln', '-s', '../nura-usb.service', mount / 'etc/systemd/system/multi-user.target.wants/nura-usb.service'])
+        run(['sudo', 'sh', '-c', 'printf "%s\\n" "[keyfile]" "unmanaged-devices=interface-name:vldusb0" > "$1/usr/lib/NetworkManager/conf.d/99-validloader-usb.conf"', 'sh', mount])
         run(['sudo', 'mkdir', '-p', mount / 'etc/systemd/system/graphical.target.wants'])
         run(['sudo', 'ln', '-s', '../nura-boot-success.service', mount / 'etc/systemd/system/graphical.target.wants/nura-boot-success.service'])
         run(['sudo', 'sh', '-c', 'printf "%s\\n" "LIBGL_ALWAYS_SOFTWARE=1" "WLR_RENDERER_ALLOW_SOFTWARE=1" >> "$1/etc/environment"', 'sh', mount])
@@ -278,6 +287,7 @@ ui_extras = False
                   'initial_user': 'user', 'initial_password': '147147', 'SSH': 'disabled; user may enable',
                   'hardware_qualified': False}
     (out / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
+    run(['python3', ROOT / 'scripts/ci/on5xelte-nura-userspace-qemu.py', '--service', base, '--payload', out])
     checksums = {}
     for path in out.iterdir():
         if path.is_file():

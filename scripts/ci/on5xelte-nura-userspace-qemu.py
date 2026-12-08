@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Actions-only real Nura image -> production init -> systemd -> Phosh greeter."""
+from pathlib import Path
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+E = ROOT / 'experiments/on5xelte-service'
+
+def run(args, **kwargs):
+    return subprocess.run(list(map(str, args)), check=True, **kwargs)
+
+def module(name, filename):
+    spec = importlib.util.spec_from_file_location(name, ROOT / 'scripts/ci' / filename)
+    value = importlib.util.module_from_spec(spec); spec.loader.exec_module(value); return value
+
+def main():
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        raise SystemExit('All QEMU runs belong to GitHub Actions')
+    p = argparse.ArgumentParser(); p.add_argument('--service', type=Path, required=True)
+    p.add_argument('--payload', type=Path, required=True); a = p.parse_args()
+    out = a.payload / 'userspace-qemu'; out.mkdir()
+    identity = '1' * 64
+    reporter = '''#!/bin/sh
+exec >/dev/ttyAMA0 2>&1
+echo NURA_SYSTEMD_REPORTER_READY
+for n in $(seq 1 180); do
+    if [ -s /.validloader-data/nura/state/boot-success.json ]; then
+        cat /.validloader-data/nura/state/boot-success.json
+        echo NURA_FULL_UI_READY
+        while :; do sleep 60; done
+    fi
+    if [ "$((n % 20))" = 0 ]; then
+        systemctl --no-pager --failed
+        journalctl -b -u greetd.service -u nura-boot-success.service -n 50 --no-pager
+    fi
+    sleep 1
+done
+journalctl -b -n 160 --no-pager
+echo NURA_FULL_UI_FAILED
+while :; do sleep 60; done
+'''
+    with tempfile.TemporaryDirectory(prefix='nura-userspace-') as tmp:
+        tmp = Path(tmp); outer = tmp / 'outer'; root = outer / 'nura/system' / identity
+        root.mkdir(parents=True); mount = tmp / 'mount'; mount.mkdir()
+        fixture = root / 'rootfs.bin'
+        run(['cp', '--reflink=auto', '--sparse=always', a.payload / 'rootfs.img', fixture])
+        run(['sudo', 'mount', '-o', 'loop', fixture, mount])
+        try:
+            # Explicit fixture changes: serial observer, no physical input/USB,
+            # and suppress only the failure reboot so its evidence can be read.
+            files = {
+                'usr/libexec/nura-ci-report': reporter,
+                'etc/systemd/system/nura-ci-report.service': '[Unit]\nAfter=basic.target\n[Service]\nExecStart=/usr/libexec/nura-ci-report\n',
+                'etc/systemd/system/nura-boot-failure.service.d/ci.conf': '[Service]\nExecStart=\nExecStart=/bin/true\n',
+                'etc/systemd/system/greetd.service.d/ci-no-input.conf': '[Service]\nEnvironment=WLR_LIBINPUT_NO_DEVICES=1\n',
+            }
+            for name, data in files.items():
+                src = tmp / ('file-' + str(len(list(tmp.glob('file-*'))))); src.write_text(data)
+                run(['sudo', 'install', '-Dm755' if name.endswith('nura-ci-report') else '-Dm644', src, mount / name])
+            run(['sudo', 'ln', '-s', '../nura-ci-report.service', mount / 'etc/systemd/system/multi-user.target.wants/nura-ci-report.service'])
+            run(['sudo', 'ln', '-sf', '/dev/null', mount / 'etc/systemd/system/nura-usb.service'])
+        finally:
+            run(['sudo', 'umount', mount])
+        for name in ['state', 'staging', 'data']:
+            (outer / 'nura' / name).mkdir()
+        (outer / 'nura/state/boot-attempt.json').write_text(json.dumps({'id': identity, 'pending': True}))
+        disk = tmp / 'userdata.ext4'
+        with disk.open('wb') as f:
+            f.truncate(7 << 30)
+        run(['mkfs.ext4', '-q', '-F', '-m', '0', '-d', outer, disk])
+        shutil.rmtree(outer)
+        init = (E / 'nura-init').read_text()
+        init = init.replace('/dev/mmcblk0p24', '/dev/vda')
+        for line in ['[ "$(cat /sys/class/block/mmcblk0p24/start)" = 7178240 ] || fail \'USERDATA start changed\'',
+                     '[ "$(cat /sys/class/block/mmcblk0p24/size)" = 23584768 ] || fail \'USERDATA size changed\'']:
+            assert init.count(line) == 1; init = init.replace(line, '# QEMU substitutes virtio block geometry')
+        replacement = module('nura_init_fixture', 'on5xelte-nura-initramfs.py')
+        rd, proof = replacement.build((a.service / 'kernel-input/original-initramfs.cpio.gz').read_bytes(), init.encode())
+        ramdisk = tmp / 'initramfs'; ramdisk.write_bytes(rd)
+        dts = (a.service / 'service-qemu/fixture.dts').read_text()
+        cmdline = f'console=ttyAMA0,115200 nura.build={identity} clk_ignore_unused pd_ignore_unused panic=0'
+        dts = re.sub(r'bootargs = "[^"]*";', 'bootargs = "' + cmdline + '";', dts)
+        dts = re.sub(r'\s*(?:kaslr-seed|rng-seed) = <[^;]*>;', '', dts)
+        (out / 'fixture.dts').write_text(dts)
+        run(['dtc', '-I', 'dts', '-O', 'dtb', '-o', out / 'fixture.dtb', out / 'fixture.dts'])
+        sock = tmp / 'qmp.sock'
+        command = ['qemu-system-aarch64', '-machine', 'virt,gic-version=2', '-cpu', 'cortex-a53',
+                   '-smp', '4', '-m', '2048M', '-display', 'none', '-monitor', 'none', '-serial', 'stdio',
+                   '-nic', 'none', '-no-reboot', '-kernel', str(a.payload / 'Image'), '-initrd', str(ramdisk),
+                   '-dtb', str(out / 'fixture.dtb'), '-qmp', f'unix:{sock},server=on,wait=off',
+                   '-drive', f'if=none,id=rootfs,format=raw,file={disk}', '-device', 'virtio-blk-device,drive=rootfs']
+        (out / 'command.json').write_text(json.dumps(command, indent=2))
+        with (out / 'console.txt').open('wb') as log:
+            proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                deadline = time.monotonic() + 300
+                while time.monotonic() < deadline:
+                    text = (out / 'console.txt').read_text(errors='replace')
+                    if any(marker in text for marker in ['Kernel panic', 'NURA_FULL_UI_FAILED', 'NURA_BOOT_FAILED:']):
+                        raise AssertionError(text[-12000:])
+                    if 'NURA_FULL_UI_READY' in text:
+                        break
+                    assert proc.poll() is None, text[-10000:]
+                    time.sleep(.5)
+                else:
+                    raise AssertionError('Full Nura graphical boot timed out: ' + text[-12000:])
+                qmp = module('nura_ui_qmp', 'on5xelte-entry-stamp-qemu.py').QMP(sock)
+                try:
+                    qmp.call('stop')
+                    qmp.call('pmemsave', {'val': 0x67000000, 'size': 0x384000, 'filename': str((out / 'framebuffer.bin').resolve())})
+                finally:
+                    qmp.close()
+                pixels = (out / 'framebuffer.bin').read_bytes()
+                assert len(set(pixels)) > 10, 'Graphical-ready processes did not paint the framebuffer'
+                module('nura_ui_png', 'on5xelte-framebuffer-audit.py').png(out / 'phosh.png', pixels)
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill(); proc.wait()
+    (out / 'result.json').write_text(json.dumps({'result': 'PASS', 'kernel': 'actual target Nura Image',
+        'rootfs': 'actual generated Nura edge ext4 image with fixture-only serial observer',
+        'init': 'production nura-init with explicit virtio geometry substitution',
+        'graphical_success': 'production acknowledgement requires phoc and phrog/phosh, Wayland socket and DRM card',
+        'framebuffer': 'actual simpledrm scanout RAM captured', 'CPU': 'Cortex-A53, four CPUs',
+        'hardware': 'Exynos MMC/USB/input/PHY not emulated', 'initramfs': proof}, indent=2) + '\n')
+
+if __name__ == '__main__':
+    main()

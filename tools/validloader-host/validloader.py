@@ -78,9 +78,22 @@ def connect_wait(usb_path, timeout=120):
 
 def request_mode(connection, mode, timeout=20):
     result = connection.call('POST', 'mode', {'mode': mode})
+    if result.get('reboot_to_loader'):
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            time.sleep(.5)
+            try:
+                next_connection = Connection(connection.device['usb_path'])
+                next_state = next_connection.call('GET', 'status')
+                if next_state.get('environment') != 'nura':
+                    return request_mode(next_connection, mode, timeout)
+            except (OSError, ValueError, http.client.HTTPException, subprocess.SubprocessError):
+                continue
+        raise ProtocolError('Nura requested reboot, but validloader did not return; no storage write attempted')
     # Boot deliberately reboots; an accepted request is not proof of a booted OS.
     if mode == 'boot':
-        return {**result, 'request_accepted': True, 'boot_verified': False}
+        return {**result, 'request_accepted': True,
+                'boot_verified': result.get('environment') == 'nura' and result.get('graphical_ready') is True}
     deadline = time.monotonic() + timeout
     while True:
         result = connection.call('GET', 'status')

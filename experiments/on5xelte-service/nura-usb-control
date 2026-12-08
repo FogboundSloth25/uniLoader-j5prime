@@ -1,0 +1,41 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+umask 077
+tr '\000' '\n' </proc/device-tree/compatible | grep -qx samsung,on5xelte
+i=0
+while ! udc=$(/usr/sbin/validloader-find-udc); do i=$((i+1)); [ "$i" -lt 100 ] || exit 1; sleep .1; done
+mkdir -p /sys/kernel/config /run/validloader
+grep -q ' /sys/kernel/config configfs ' /proc/mounts || mount -t configfs none /sys/kernel/config
+g=/sys/kernel/config/usb_gadget/validloader
+mkdir -p "$g"
+# One ECM function survives every menu/Flash/PFM transition.
+if [ ! -e /run/validloader/control-network-ready ]; then
+    [ -z "$(cat "$g/UDC")" ] || printf '\n' >"$g/UDC"
+    for old in ecm.ssh ecm.pfm; do
+        [ ! -L "$g/configs/c.1/$old" ] || rm "$g/configs/c.1/$old"
+        [ ! -d "$g/functions/$old" ] || rmdir "$g/functions/$old"
+    done
+    printf '0x1d6b\n' >"$g/idVendor"
+    printf '0x0104\n' >"$g/idProduct"
+    printf '0x0200\n' >"$g/bcdUSB"
+    mkdir -p "$g/strings/0x409" "$g/configs/c.1/strings/0x409" "$g/functions/ecm.control"
+    printf 'validloader\n' >"$g/strings/0x409/manufacturer"
+    # Preserve qualified PFM host discovery; mode lives in the protocol status.
+    printf 'validloader Nura\n' >"$g/strings/0x409/product"
+    printf 'validloader-pfm-v1\n' >"$g/strings/0x409/serialnumber"
+    printf 'validloader USB control\n' >"$g/configs/c.1/strings/0x409/configuration"
+    printf '0xc0\n' >"$g/configs/c.1/bmAttributes"
+    printf '100\n' >"$g/configs/c.1/MaxPower"
+    printf '02:76:6c:64:00:01\n' >"$g/functions/ecm.control/dev_addr"
+    printf '02:76:6c:64:00:02\n' >"$g/functions/ecm.control/host_addr"
+    printf 'vldusb%%d\n' >"$g/functions/ecm.control/ifname"
+    ln -s "$g/functions/ecm.control" "$g/configs/c.1/ecm.control"
+    printf '%s\n' "$udc" >"$g/UDC"
+    [ "$(cat "$g/functions/ecm.control/ifname")" = vldusb0 ]
+    ip addr add 172.31.57.2/30 dev vldusb0
+    ip link set vldusb0 up
+    touch /run/validloader/control-network-ready
+fi
+exec /usr/bin/python3 /usr/libexec/nura-usb.py
