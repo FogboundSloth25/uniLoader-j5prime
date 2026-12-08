@@ -10,12 +10,18 @@ on:
         description: Rebuild only when service kernel inputs changed
         type: boolean
         default: false
+      build_nura:
+        description: Build and qualify the complete Nura edge Flash payload
+        type: boolean
+        default: false
   push:
     branches: ["port/on5xelte-uniloader"]
     paths:
       - ".github/workflows/on5xelte-service.yml"
       - "experiments/on5xelte-service/**"
       - "scripts/ci/on5xelte-service*"
+      - "scripts/ci/on5xelte-nura*"
+      - "scripts/ci/on5xelte-legacy-kexec-qemu.py"
       - "scripts/package-on5xelte-service.py"
       - "lib/Kconfig"
       - "lib/simplefb/simplefb.c"
@@ -54,7 +60,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   nura:
-    if: contains(github.event.head_commit.message, '[nura]')
+    if: inputs.build_nura || contains(github.event.head_commit.message, '[nura]')
     needs: service
     runs-on: ubuntu-24.04
     timeout-minutes: 120
