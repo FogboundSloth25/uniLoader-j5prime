@@ -3,7 +3,9 @@
 """USB-only OS status and return-to-loader control. No shell or storage API."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
 from pathlib import Path
+import pwd
 import socket
 import stat
 import subprocess
@@ -55,6 +57,7 @@ def diagnostics():
         except OSError:
             pass
     return {'boot_id': read_text('/proc/sys/kernel/random/boot_id'),
+            'kernel': os.uname().release, 'uptime': read_text('/proc/uptime'),
             'cpu_policies': cpus, 'thermal_zones': thermal, 'drm': drm,
             'render_processes': processes, 'memory': read_text('/proc/meminfo'),
             'hardware_observation': {name: read_text('/sys/firmware/on5xelte-hwstate/' + name)
@@ -63,7 +66,27 @@ def diagnostics():
                                   for path in Path('/sys/bus/platform/devices').glob('*/buck1_observation')},
             'render_journal': output(['journalctl', '-b', '_COMM=phoc', '_COMM=phrog',
                                       '_COMM=phosh', '_COMM=phosh-tour', '-n', '200', '--no-pager']),
-            'fastfetch_installed': Path('/usr/bin/fastfetch').is_file()}
+            'fastfetch_installed': Path('/usr/bin/fastfetch').is_file(),
+            'fastfetch_version': output(['/usr/bin/fastfetch', '--version'])
+                                if Path('/usr/bin/fastfetch').is_file() else None,
+            'shell_readiness': {user: shell_readiness(user) for user in ['greetd', 'user']}}
+
+def shell_readiness(user):
+    """Observe fixed shell interfaces as their owner, without a remote command API."""
+    try:
+        uid = pwd.getpwnam(user).pw_uid
+        runtime = Path('/run/user') / str(uid)
+        if not (runtime / 'bus').is_socket():
+            return {'available': False, 'reason': 'Session bus absent'}
+        command = ['runuser', '-u', user, '--', 'env', 'XDG_RUNTIME_DIR=' + str(runtime),
+                   'DBUS_SESSION_BUS_ADDRESS=unix:path=' + str(runtime / 'bus'),
+                   'gdbus', 'call', '--session', '--dest', 'org.gnome.ScreenSaver',
+                   '--object-path', '/org/gnome/ScreenSaver', '--method', 'org.gnome.ScreenSaver.GetActive']
+        result = subprocess.run(command, capture_output=True, text=True, timeout=3)
+        return {'available': result.returncode == 0, 'returncode': result.returncode,
+                'response': (result.stdout + result.stderr)[-2048:]}
+    except (KeyError, OSError, subprocess.SubprocessError) as error:
+        return {'available': False, 'reason': str(error)[:250]}
 
 def output(command, limit=65536):
     p = subprocess.run(command, capture_output=True, text=True, timeout=10)
