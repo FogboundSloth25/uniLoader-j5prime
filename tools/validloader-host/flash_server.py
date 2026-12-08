@@ -199,7 +199,7 @@ def handler(controller):
                 self.reply(409, {'error': str(e)[:250]})
         def do_POST(self):
             try:
-                value = decode_json(self.body(MAX_MANIFEST * 2))
+                value = decode_json(self.body(MAX_MANIFEST * 2), maximum=MAX_MANIFEST * 2)
                 if not isinstance(value, dict):
                     raise ProtocolError('Request must be a JSON object')
                 if self.path == '/v1/mode' and set(value) == {'mode'}:

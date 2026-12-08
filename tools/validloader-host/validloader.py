@@ -59,7 +59,7 @@ class Connection:
             raw = response.read((2 << 20) + 1)
             if len(raw) > 2 << 20:
                 raise ProtocolError('Device response too large')
-            value = decode_json(raw)
+            value = decode_json(raw, maximum=2 << 20)
             if response.status != 200 or 'error' in value and value['error']:
                 raise ProtocolError(value.get('error', 'USB request failed'))
             return value

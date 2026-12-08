@@ -34,7 +34,7 @@ def valid_hash(value):
 def validate_manifest(raw, signature, public_key, bypass=False):
     if len(raw) > MAX_MANIFEST:
         raise ProtocolError('Manifest too large')
-    m = decode_json(raw)
+    m = decode_json(raw, maximum=MAX_MANIFEST)
     if not isinstance(m, dict) or canonical(m) != raw:
         raise ProtocolError('Manifest must use canonical JSON')
     if not bypass:

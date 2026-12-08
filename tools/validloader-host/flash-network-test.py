@@ -11,8 +11,11 @@ import struct
 import subprocess
 import tempfile
 import threading
+from unittest.mock import patch
+from types import SimpleNamespace
 import flash_server as server
-from flash_package import Package, build
+from flash_package import CHUNK, DOMAIN, Package, build, canonical
+from pfm_protocol import ed25519_sign
 from flash_store import Store
 
 def main():
@@ -75,6 +78,20 @@ def main():
             blob = bytearray(8192); blob[1080:1082] = b'\x53\xef'; inputs['rootfs'].write_bytes(blob)
             build(root / 'package.zip', 'http-fixture', inputs, key, {})
             package = Package(root / 'package.zip', pub)
+            large = json.loads(package.raw)
+            large['components']['rootfs']['size'] = 8 << 30
+            large['components']['rootfs']['chunks'] = ['a' * 64] * ((8 << 30) // CHUNK)
+            large_raw = canonical(large)
+            large_begin = {'manifest': base64.b64encode(large_raw).decode(),
+                           'signature': base64.b64encode(ed25519_sign(DOMAIN + large_raw, key)).decode(),
+                           'kernel_only': False, 'erase_userdata': False}
+            assert len(json.dumps(large_begin)) > 65536
+            # BEGIN writes only its journal. Model phone-sized capacity for
+            # this metadata test even when the CI temporary filesystem is small.
+            with patch('flash_store.shutil.disk_usage', return_value=SimpleNamespace(free=16 << 30)):
+                code, large_result = request('POST', 'begin', large_begin)
+            assert code == 200 and large_result['state'] == 'receiving', large_result
+            assert request('POST', 'mode', {'mode': 'flash'})[0] == 200
             begin = {'manifest': base64.b64encode(package.raw).decode(), 'signature': base64.b64encode(package.signature).decode(),
                      'kernel_only': False, 'erase_userdata': False}
             assert request('POST', 'begin', {**begin, 'kernel_only': True, 'erase_userdata': True})[0] == 409
@@ -90,7 +107,7 @@ def main():
             assert request('POST', 'mode', {'mode': 'flash'})[0] == 200
             assert request('POST', 'factory-reset', {'erase_user_data': True})[1]['system_preserved']
             package.close()
-            print(json.dumps({'result': 'PASS', 'checks': 21, 'transport': 'actual HTTP over loopback',
+            print(json.dumps({'result': 'PASS', 'checks': 22, 'transport': 'actual HTTP over loopback including signed 8 GiB manifest',
                               'storage': 'temporary regular files', 'USB_hardware': 'not tested'}))
         finally:
             listener.shutdown(); listener.server_close(); thread.join(timeout=3)

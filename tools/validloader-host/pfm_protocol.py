@@ -19,8 +19,8 @@ def canonical(value):
  try:return json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=True,allow_nan=False).encode('ascii')
  except (TypeError,ValueError,RecursionError) as exc:raise ProtocolError('Invalid JSON value')from exc
 
-def decode_json(data):
- if len(data)>MAX_JSON:raise ProtocolError('JSON frame too large')
+def decode_json(data, *, maximum=MAX_JSON):
+ if len(data)>maximum:raise ProtocolError('JSON frame too large')
  def pairs(items):
   out={}
   for key,value in items:

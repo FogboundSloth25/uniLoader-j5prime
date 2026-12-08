@@ -11,6 +11,8 @@ import tempfile
 import zipfile
 from flash_package import CHUNK, Package, ProtocolError, build, validate_manifest, canonical
 from flash_store import Store, atomic_json
+from pfm_protocol import decode_json, ed25519_sign
+from flash_package import DOMAIN, MAX_MANIFEST
 
 def rejects(fn):
     try:
@@ -34,6 +36,17 @@ def main():
         archive = root / 'test.zip'
         build(archive, 'fixture-1', inputs, key, {'fixture': 'native regular-file IO, no kernel boot'})
         package = Package(archive, pub); package.verify(); checks.append('actual Ed25519 and complete ZIP payload verification')
+        large = json.loads(package.raw)
+        large['components']['rootfs']['size'] = 12 << 30
+        large['components']['rootfs']['chunks'] = ['a' * 64] * ((12 << 30) // CHUNK)
+        large_raw = canonical(large)
+        assert 65536 < len(large_raw) < MAX_MANIFEST
+        large_sig = ed25519_sign(DOMAIN + large_raw, key)
+        assert validate_manifest(large_raw, large_sig, pub) == large
+        rejects(lambda: decode_json(large_raw))
+        rejects(lambda: validate_manifest(b' ' * (MAX_MANIFEST + 1), bytes(64), None, bypass=True))
+        rejects(lambda: decode_json(b'{"padding":"' + b'a' * 70000 + b'","x":1,"x":2}', maximum=MAX_MANIFEST))
+        checks.append('12 GiB Flash chunk map accepted with signature and bounded strict JSON; PFM 64 KiB limit retained')
         rejects(lambda: validate_manifest(package.raw + b' ', package.signature, pub))
         rejects(lambda: validate_manifest(package.raw, bytes(64), pub)); checks.append('tampered signature and noncanonical manifest rejected')
         malformed = json.loads(package.raw); malformed['format'] = True
