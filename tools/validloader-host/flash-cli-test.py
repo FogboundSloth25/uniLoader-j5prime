@@ -22,7 +22,7 @@ def rejects(call):
 def main():
     with tempfile.TemporaryDirectory(prefix='flash-cli-fixture-') as tmp:
         root = Path(tmp)
-        args = SimpleNamespace(update_loader=True, pfm_config=None, programmer=None, loader_receipt=None)
+        args = SimpleNamespace(update_loader=True, pfm_config=None, programmer=None, loader_receipt=None, loader_wear_permit=None)
         package = SimpleNamespace(manifest={'components': {'loader': {}}}, chunks=lambda name: iter([(0, b'ANDROID!' + bytes(504))]))
         rejects(lambda: cli.loader_options(args, package))
         for name in ['pfm_config', 'programmer']:

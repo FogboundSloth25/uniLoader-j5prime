@@ -32,7 +32,7 @@ mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 echo LEGACY_FIRST_UUID=$(cat /proc/sys/kernel/random/boot_id)
-/ci-kexec -d -c -l /ci-target-Image --dtb=/ci-target.dtb --initrd=/ci-target-initramfs --append='console=ttyAMA0,115200 rdinit=/legacy-target maxcpus=4 clk_ignore_unused pd_ignore_unused panic=0'
+/ci-kexec -c -l /ci-target-Image --dtb=/ci-target.dtb --initrd=/ci-target-initramfs --append='console=ttyAMA0,115200 rdinit=/legacy-target maxcpus=4 clk_ignore_unused pd_ignore_unused panic=0'
 echo LEGACY_EXPLICIT_DTB_LOADED
 /ci-kexec -e
 echo LEGACY_FAILED_KEXEC_RETURNED

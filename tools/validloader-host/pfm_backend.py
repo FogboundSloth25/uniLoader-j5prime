@@ -66,12 +66,13 @@ class Backend:
         fd=os.open(self.root,os.O_DIRECTORY);os.fsync(fd);os.close(fd)
     def status(self):
         p=self.root/'last-operation.json';return json.loads(p.read_text()) if p.exists() else {'state':'idle'}
-    def unlock(self,row):
+    def unlock(self,row,permit=None,region=None):
         if self.fixture:return
-        dev=Path('/sys/class/block/mmcblk0/device')
-        life=(dev/'life_time').read_text().strip().lower().split();pre=(dev/'pre_eol_info').read_text().strip().lower()
-        if len(life)!=2 or any(v not in [f'0x{x:02x}' for x in range(1,11)] for v in life) or pre!='0x01':
-            raise ProtocolError('eMMC health blocks automatic writes; read remains available. Separate recorded wear policy required.')
+        from wear_policy import card_identity,healthy,single_write_allowed
+        card=card_identity()
+        if not healthy(card):
+            if permit is None or region is None:raise ProtocolError('eMMC health blocks automatic writes; signed single-write permit required.')
+            single_write_allowed(permit,self.config['programmer_public_key'],card,Path('/proc/sys/kernel/random/boot_id').read_text().strip(),row,*region,self.root)
         # Refuse writing any mounted node of this card, including raw parent writes.
         card_nodes={f'{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}' for row in self.inventory.values() for st in [os.stat(row['path'])]}
         for line in Path('/proc/self/mountinfo').read_text().splitlines():
@@ -104,7 +105,7 @@ class Backend:
         if length>limit:raise ProtocolError('Write exceeds bounded RAM transaction limit; split explicit sector ranges')
         with (consumed/job).open('x')as marker:marker.write(digest+'\n');marker.flush();os.fsync(marker.fileno())
         p=self.root/'incoming.bin';f=p.open('w+b');p.chmod(0o600)
-        self.stage={'row':row,'offset':off,'length':length,'sha256':digest,'id':job,'received':0,'hash':hashlib.sha256(),'file':f,'path':p}
+        self.stage={'row':row,'offset':off,'length':length,'sha256':digest,'id':job,'received':0,'hash':hashlib.sha256(),'file':f,'path':p,'wear_permit':a.get('wear_permit')}
         return {'receiving':True,'id':job,'max_chunk':MAX_DATA,'length':length}
     def chunk(self,data):
         if not self.stage or not data or len(data)>MAX_DATA:raise ProtocolError('Unexpected data')
@@ -119,7 +120,7 @@ class Backend:
         if s['received']!=s['length'] or s['hash'].hexdigest()!=s['sha256']:raise ProtocolError('Staged image hash/length mismatch')
         receipt={k:s[k] for k in ('id','offset','length','sha256')};receipt['target']=s['row']['node'];receipt['state']='prepared';self.receipt(receipt)
         try:
-            self.unlock(s['row']);receipt['state']='writing';self.receipt(receipt)
+            self.unlock(s['row'],s['wear_permit'],(s['offset'],s['length'],s['sha256']));receipt['state']='writing';self.receipt(receipt)
             s['file'].flush();s['file'].seek(0)
             for n in range(0,s['length'],MAX_DATA):
                 data=s['file'].read(min(MAX_DATA,s['length']-n));self.run('write',s['row'],s['offset']+n,len(data),data)
@@ -135,7 +136,12 @@ class Backend:
         if self.stage:
             self.stage['file'].close();self.stage['path'].unlink(missing_ok=True);self.stage=None
     def command(self,op,a):
-        if op=='info':return {'board':'samsung,on5xelte','storage':'eMMC','max_write_bytes':min(64*1024*1024,self.config.get('max_write_bytes',64*1024*1024)),'hardware_attestation':False}
+        if op=='info':
+            value={'board':'samsung,on5xelte','storage':'eMMC','max_write_bytes':min(64*1024*1024,self.config.get('max_write_bytes',64*1024*1024)),'hardware_attestation':False}
+            if not self.fixture:
+                from wear_policy import card_identity
+                value['media']=card_identity();value['boot_id']=Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+            return value
         if op=='partitions':return {'partitions':self.list()}
         if op=='status':return self.status()
         if op=='hash':

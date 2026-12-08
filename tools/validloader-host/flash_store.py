@@ -36,11 +36,8 @@ def read_json(path, default=None):
         return json.load(f)
 
 def health_guard():
-    dev = Path('/sys/class/block/mmcblk0/device')
-    life = (dev / 'life_time').read_text().lower().split()
-    pre = (dev / 'pre_eol_info').read_text().strip().lower()
-    if len(life) != 2 or any(x not in [f'0x{n:02x}' for n in range(1, 11)] for x in life) or pre != '0x01':
-        raise ProtocolError('eMMC health blocks automatic writes; existing recorded wear policy is required')
+    from wear_policy import card_identity, userdata_allowed
+    userdata_allowed(card_identity())
 
 class Store:
     def __init__(self, root, public_key, guard=health_guard):

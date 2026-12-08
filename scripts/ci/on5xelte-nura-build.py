@@ -141,8 +141,9 @@ def main():
     proof = json.loads((binary.parent / 'provenance.json').read_text())
     if proof['source'] != '12469cc6e39de77bb31e1dadfbd10c5d0282d45b' or hashlib.sha256(binary.read_bytes()).hexdigest() != proof['binary_sha256']:
         raise SystemExit('Static kexec provenance differs')
-    run(['python3', ROOT / 'scripts/ci/on5xelte-legacy-kexec-qemu.py', '--service', base,
-         '--target-image', out / 'Image', '--kexec', binary, '--out', out / 'legacy-kexec-qemu'])
+    # Keep independent rootfs construction observable even when handoff fails.
+    legacy = subprocess.run(list(map(str, ['python3', ROOT / 'scripts/ci/on5xelte-legacy-kexec-qemu.py', '--service', base,
+         '--target-image', out / 'Image', '--kexec', binary, '--out', out / 'legacy-kexec-qemu'])))
     pmb_path, aports = build / 'pmbootstrap', build / 'pmaports'
     # Resolve current official edge for this new release, then pin its identities.
     pmb_commit = git_checkout('https://gitlab.nura.eco/nura/pmbootstrap.git', pmb_path, 'main')
@@ -200,7 +201,12 @@ build() { devicepkg_build "$startdir" "$pkgname"; }
 package() { devicepkg_package "$startdir" "$pkgname"; }
 sha512sums="''' + hashlib.sha512(deviceinfo.encode()).hexdigest() + '''  deviceinfo"
 ''')
-    (build / 'pmb-work').mkdir(mode=0o700)
+    work = build / 'pmb-work'; work.mkdir(mode=0o700)
+    work_version = subprocess.check_output(['python3', '-c', 'import pmb.config; print(pmb.config.work_version)'], cwd=pmb_path, text=True).strip()
+    if not work_version.isdigit():
+        raise SystemExit('Invalid pinned pmbootstrap work version')
+    (work / 'version').write_text(work_version + '\n')
+    (work / 'cache_git').mkdir(mode=0o700)
     cfg = build / 'pmbootstrap.cfg'
     cfg.write_text(f'''[pmbootstrap]
 aports = {aports}
@@ -271,6 +277,8 @@ ui_extras = False
                     h.update(data)
             checksums[path.name] = h.hexdigest()
     (out / 'SHA256SUMS').write_text(''.join(h + '  ' + n + '\n' for n, h in sorted(checksums.items())))
+    if legacy.returncode:
+        raise SystemExit('Explicit-DTB kexec gate failed; generated files remain quarantined artifacts')
 
 if __name__ == '__main__':
     main()

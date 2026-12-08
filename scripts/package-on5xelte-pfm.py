@@ -26,7 +26,7 @@ def add_formatter(a,files,add):
     else:add(dest,value,mode)
  add('etc/validloader-pfm/mkfs-runtime-lock.json',lock.read_bytes())
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-dir',type=Path,required=True);p.add_argument('--runtime',type=Path,required=True);p.add_argument('--keys',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--service-binary',type=Path,required=True);p.add_argument('--partition-map',type=Path,required=True);p.add_argument('--flash',action='store_true');p.add_argument('--kernel-input-dir',type=Path);p.add_argument('--kexec-binary',type=Path);p.add_argument('--mkfs-runtime',type=Path);a=p.parse_args();os.umask(0o077)
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-dir',type=Path,required=True);p.add_argument('--runtime',type=Path,required=True);p.add_argument('--keys',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--service-binary',type=Path,required=True);p.add_argument('--partition-map',type=Path,required=True);p.add_argument('--flash',action='store_true');p.add_argument('--kernel-input-dir',type=Path);p.add_argument('--kexec-binary',type=Path);p.add_argument('--mkfs-runtime',type=Path);p.add_argument('--userdata-write-policy',type=Path);a=p.parse_args();os.umask(0o077)
  a.runtime=a.runtime.resolve();a.keys=a.keys.resolve();a.service_binary=a.service_binary.resolve();a.partition_map=a.partition_map.resolve();base=a.base_dir.resolve();out=a.out.resolve();os.chdir(ROOT);out.mkdir(mode=0o700,parents=True,exist_ok=False)
  proof=json.loads((base/'verification.json').read_text());boot=(base/'boot.img').read_bytes();assert sha(boot)==proof['BOOT_sha256']
  # Signing material is never added; only this device's server credential is provisioned.
@@ -37,7 +37,7 @@ def main():
    n=str(parent)
    if n!='.' and n not in old and n not in files:files[n]=(b'',stat.S_IFDIR|0o755)
   files[name]=(data,mode)
- for name in ['pfm_protocol.py','pfm_tls.py','pfm_usb.py','pfm_network.py','pfm_backend.py','pfm_server.py',*(['flash_package.py','flash_store.py','flash_runtime.py','flash_server.py'] if a.flash else [])]:
+ for name in ['pfm_protocol.py','pfm_tls.py','pfm_usb.py','pfm_network.py','pfm_backend.py','pfm_server.py','wear_policy.py',*(['flash_package.py','flash_store.py','flash_runtime.py','flash_server.py'] if a.flash else [])]:
   add('usr/lib/validloader-pfm/'+name,(ROOT/'tools/validloader-host'/name).read_bytes())
  add('usr/sbin/validloader-pfm-mode',(ROOT/'experiments/on5xelte-pfm/validloader-pfm-mode').read_bytes(),stat.S_IFREG|0o755)
  add('usr/sbin/validloader-service',a.service_binary.read_bytes(),stat.S_IFREG|0o755)
@@ -61,6 +61,14 @@ def main():
   kproof=json.loads((a.kexec_binary.parent/'provenance.json').read_text())
   assert kproof['source']=='12469cc6e39de77bb31e1dadfbd10c5d0282d45b' and kproof['binary_sha256']==sha(a.kexec_binary.read_bytes())
   add_formatter(a,files,add)
+  if a.userdata_write_policy:
+   import sys
+   sys.path.insert(0,str(ROOT/'tools/validloader-host'))
+   import wear_policy
+   envelope=json.loads(a.userdata_write_policy.read_text());policy=wear_policy.signed_payload(envelope,a.keys/'programmer-signing.pub.pem')
+   assert policy['scope']=='userdata-filesystem' and policy['life_time']==['0x0b','0x0b']
+   wear_policy.userdata_allowed({k:policy[k] for k in ['cid','life_time','pre_eol']},a.userdata_write_policy,a.keys/'programmer-signing.pub.pem')
+   add('etc/validloader-pfm/userdata-write-policy.json',a.userdata_write_policy.read_bytes(),stat.S_IFREG|0o600)
   add('sbin/mkfs.ext4',b'#!/bin/sh\nexport MKE2FS_CONFIG=/opt/validloader-pfm/etc/mke2fs.conf\nexec /opt/validloader-pfm/lib/ld-musl-aarch64.so.1 --library-path /opt/validloader-pfm/usr/lib:/opt/validloader-pfm/lib /opt/validloader-pfm/sbin/mke2fs -t ext4 "$@"\n',stat.S_IFREG|0o755)
   add('service-init',(ROOT/'experiments/on5xelte-service/service-init').read_bytes(),stat.S_IFREG|0o755)
   add('usr/sbin/validloader-usb-control',(ROOT/'experiments/on5xelte-service/validloader-usb-control').read_bytes(),stat.S_IFREG|0o755)

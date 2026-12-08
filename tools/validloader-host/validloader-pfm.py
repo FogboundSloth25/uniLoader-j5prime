@@ -81,6 +81,7 @@ class Client:
         limit=self.call('info')['max_write_bytes']
         total=source.stat().st_size
         if not total:raise P.ProtocolError('Empty image')
+        if a.get('wear_permit') and (total+511)//512*512>limit:raise P.ProtocolError('One media permit cannot authorize a batch of writes')
         if total%512 and not pad:raise P.ProtocolError('Image is not sector-aligned; use --pad-to-sector for explicit zero padding')
         partitions=self.call('partitions')['partitions'];hits=[r for r in partitions if a['target']in (r['node'],r['name'])]
         if len(hits)!=1:raise P.ProtocolError('Target absent or ambiguous')
@@ -121,6 +122,7 @@ def main():
         if op=='write':
             s.add_argument('--receipt',type=Path,required=True)
             s.add_argument('--pad-to-sector',action='store_true',help='Explicitly pad the final sector with zeros')
+            s.add_argument('--wear-permit',type=Path,help='Owner-signed single transaction permit for the exact worn card, boot and image')
     s=sub.add_parser('reboot');s.add_argument('mode',choices=['normal','recovery','download'],default='normal',nargs='?')
     a=p.parse_args();os.umask(0o077)
     # Prompt before USB operations, including before an absent connection config.
@@ -144,6 +146,7 @@ def main():
         client=Client(raw,config,blob);op=a.command
         if op in ('read','write','hash','verify'):
             arguments={'target':a.target,'offset':a.offset}
+            if op=='write'and a.wear_permit:arguments['wear_permit']=P.decode_json(a.wear_permit.read_bytes())
             if getattr(a,'length',None)is not None:arguments['length']=a.length
             if op=='read':result=client.read(arguments,a.out)
             elif op=='write':result=client.write_image(arguments,a.input,a.receipt,a.pad_to_sector)

@@ -87,6 +87,8 @@ def loader_options(args, package):
         raise ProtocolError('PFM configuration or signed programmer is absent')
     if args.loader_receipt.exists():
         raise ProtocolError('Loader receipt exists. Inspect PFM status/readback before another BOOT write.')
+    if args.loader_wear_permit and not args.loader_wear_permit.is_file():
+        raise ProtocolError('Loader media permit is absent')
     if not Path(__file__).with_name('validloader-pfm.py').is_file():
         raise ProtocolError('Authenticated PFM client is absent')
 
@@ -113,6 +115,8 @@ def update_loader(args, package, connection):
                    '--usb-path', connection.device['usb_path'], '--transport', 'usb-ecm', '--yes',
                    'write', '--partition', 'BOOT', '--input', str(image), '--receipt', str(args.loader_receipt),
                    '--pad-to-sector']
+        if args.loader_wear_permit:
+            command += ['--wear-permit', str(args.loader_wear_permit)]
         result = subprocess.run(command, check=True, capture_output=True, text=True)
         receipt = json.loads(args.loader_receipt.read_text())
         if receipt.get('state') != 'verified':
@@ -140,6 +144,7 @@ def main():
         flash.add_argument('--pfm-config', type=Path)
         flash.add_argument('--programmer', type=Path)
         flash.add_argument('--loader-receipt', type=Path)
+        flash.add_argument('--loader-wear-permit', type=Path, help='Optional owner-signed permit for the exact worn-card BOOT transaction')
     reset = sub.add_parser('factory-reset'); reset.add_argument('--yes-erase-user-data', action='store_true')
     pack = sub.add_parser('pack')
     for name in ['kernel', 'initramfs', 'dtb', 'rootfs', 'signing-key', 'out', 'provenance']:

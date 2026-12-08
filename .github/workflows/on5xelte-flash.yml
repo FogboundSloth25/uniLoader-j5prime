@@ -39,6 +39,7 @@ jobs:
           python3 tools/validloader-host/flash-self-test.py > dist/flash/installer.json
           python3 tools/validloader-host/flash-network-test.py > dist/flash/network.json
           python3 tools/validloader-host/flash-cli-test.py > dist/flash/cli.json
+          python3 tools/validloader-host/wear-policy-test.py > dist/flash/wear-policy.json
           python3 scripts/ci/on5xelte-nura-state-test.py > dist/flash/nura-state.json
           python3 scripts/ci/on5xelte-service-native.py --out dist/flash/service
           python3 scripts/ci/on5xelte-kexec-tools.py
