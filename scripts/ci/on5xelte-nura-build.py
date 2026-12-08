@@ -120,12 +120,19 @@ def main():
     deadline = time.monotonic() + 180
     selected = None
     while time.monotonic() < deadline:
-        rows = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/artifacts?name={tool_name}']))['artifacts']
+        rows = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/artifacts?per_page=100']))['artifacts']
         for row in rows:
-            if row['expired'] or row['workflow_run']['head_sha'] != head:
+            if row['expired'] or not row['name'].startswith('on5xelte-flash-tests-'):
                 continue
             info = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/runs/' + str(row['workflow_run']['id'])]))
-            if info['conclusion'] == 'success':
+            if info['conclusion'] != 'success':
+                continue
+            source = row['workflow_run']['head_sha']
+            run(['git', 'fetch', '--depth=1', 'origin', source])
+            unchanged = subprocess.run(['git', 'diff', '--quiet', source, head, '--',
+                'scripts/ci/on5xelte-kexec-tools.py', 'scripts/ci/on5xelte-mkfs-runtime.py',
+                'experiments/on5xelte-service/mkfs-runtime-lock.json']).returncode == 0
+            if unchanged:
                 selected = row; break
         if selected:
             break
@@ -133,7 +140,7 @@ def main():
     if not selected:
         raise SystemExit('Passing pinned static kexec artifact did not become available')
     tools = build / 'qualified-tools'; tools.mkdir()
-    run(['gh', 'run', 'download', selected['workflow_run']['id'], '--repo', repo, '--name', tool_name, '--dir', tools])
+    run(['gh', 'run', 'download', selected['workflow_run']['id'], '--repo', repo, '--name', selected['name'], '--dir', tools])
     binaries = list(tools.rglob('kexec'))
     if len(binaries) != 1:
         raise SystemExit('Expected one qualified static kexec binary')
