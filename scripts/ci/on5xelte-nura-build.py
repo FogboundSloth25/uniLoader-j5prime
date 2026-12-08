@@ -287,6 +287,10 @@ ui_extras = False
                   'initial_user': 'user', 'initial_password': '147147', 'SSH': 'disabled; user may enable',
                   'hardware_qualified': False}
     (out / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
+    # pmbootstrap has shut down and the exported image is independent. Reclaim
+    # its chroots before the full-image nested-root fixture needs another copy.
+    run(['sudo', 'cp', build / 'pmb-work/log.txt', out / 'pmbootstrap.log'])
+    run(['sudo', 'rm', '-rf', '--', build / 'pmb-work'])
     run(['python3', ROOT / 'scripts/ci/on5xelte-nura-userspace-qemu.py', '--service', base, '--payload', out])
     checksums = {}
     for path in out.iterdir():

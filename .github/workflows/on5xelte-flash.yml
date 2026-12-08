@@ -41,6 +41,7 @@ jobs:
           python3 tools/validloader-host/flash-cli-test.py > dist/flash/cli.json
           python3 tools/validloader-host/wear-policy-test.py > dist/flash/wear-policy.json
           python3 scripts/ci/on5xelte-nura-state-test.py > dist/flash/nura-state.json
+          python3 scripts/ci/on5xelte-nura-usb-test.py > dist/flash/nura-usb.json
           python3 scripts/ci/on5xelte-service-native.py --out dist/flash/service
           python3 scripts/ci/on5xelte-kexec-tools.py
           python3 scripts/ci/on5xelte-mkfs-runtime.py
