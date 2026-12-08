@@ -268,10 +268,11 @@ ui_extras = False
     finally:
         run(['sudo', 'umount', mount])
     # Reuse only the base's minimal busybox userspace, never its old /init.
-    spec = importlib.util.spec_from_file_location('nura_ci_overlay', ROOT / 'scripts/ci/on5xelte-smp-verbose-qemu.py')
+    spec = importlib.util.spec_from_file_location('nura_ci_overlay', ROOT / 'scripts/ci/on5xelte-nura-initramfs.py')
     overlay = importlib.util.module_from_spec(spec); spec.loader.exec_module(overlay)
-    initramfs = overlay.add_file((base / 'kernel-input/original-initramfs.cpio.gz').read_bytes(), 'init', (E / 'nura-init').read_bytes())
+    initramfs, init_proof = overlay.build((base / 'kernel-input/original-initramfs.cpio.gz').read_bytes(), (E / 'nura-init').read_bytes())
     (out / 'initramfs').write_bytes(initramfs)
+    (out / 'initramfs-proof.json').write_text(json.dumps(init_proof, indent=2) + '\n')
     provenance = {'source': head, 'linux': revision, 'kernel_release': release, 'pmbootstrap': pmb_commit,
                   'pmaports': aports_commit, 'channel': 'edge', 'service_run': a.service_run,
                   'initial_user': 'user', 'initial_password': '147147', 'SSH': 'disabled; user may enable',
