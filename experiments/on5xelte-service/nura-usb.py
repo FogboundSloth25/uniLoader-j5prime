@@ -11,6 +11,60 @@ import threading
 
 reboot_pending = False
 
+def read_text(path, limit=4096):
+    try:
+        with Path(path).open() as stream:
+            return stream.read(limit).strip()
+    except OSError as error:
+        return {'unavailable': error.strerror}
+
+def diagnostics():
+    """Fixed read-only observations; never accept paths or commands from USB."""
+    cpus = {}
+    for policy in sorted(Path('/sys/devices/system/cpu/cpufreq').glob('policy[0-9]*')):
+        cpus[policy.name] = {name: read_text(policy / name) for name in [
+            'affected_cpus', 'scaling_driver', 'scaling_governor',
+            'cpuinfo_min_freq', 'cpuinfo_max_freq', 'scaling_cur_freq',
+            'scaling_min_freq', 'scaling_max_freq', 'scaling_available_frequencies']}
+    thermal = {}
+    for zone in sorted(Path('/sys/class/thermal').glob('thermal_zone[0-9]*')):
+        thermal[zone.name] = {name: read_text(zone / name) for name in ['type', 'temp', 'policy']}
+    drm = {}
+    for node in sorted(Path('/sys/class/drm').glob('*')):
+        if not node.name.startswith(('card', 'renderD')):
+            continue
+        driver = node / 'device/driver'
+        drm[node.name] = {'driver': driver.resolve().name if driver.exists() else None,
+                          'status': read_text(node / 'status'), 'modes': read_text(node / 'modes')}
+    processes = []
+    # Only rendering switches are relevant; do not export whole environments.
+    allowed = {'WLR_RENDERER', 'WLR_RENDERER_ALLOW_SOFTWARE', 'WLR_RENDER_DRM_DEVICE',
+               'WLR_DRM_DEVICES', 'LIBGL_ALWAYS_SOFTWARE', 'MESA_LOADER_DRIVER_OVERRIDE',
+               'GSK_RENDERER', 'GDK_BACKEND', 'GBM_BACKEND'}
+    for proc in Path('/proc').glob('[0-9]*'):
+        name = read_text(proc / 'comm')
+        if name not in ['phoc', 'phosh', 'phrog', 'phosh-tour']:
+            continue
+        try:
+            env = {}
+            for entry in (proc / 'environ').read_bytes().split(b'\0'):
+                key, sep, value = entry.partition(b'=')
+                if sep and key.decode(errors='replace') in allowed:
+                    env[key.decode()] = value[:1024].decode(errors='replace')
+            processes.append({'name': name, 'pid': int(proc.name), 'render_environment': env})
+        except OSError:
+            pass
+    return {'boot_id': read_text('/proc/sys/kernel/random/boot_id'),
+            'cpu_policies': cpus, 'thermal_zones': thermal, 'drm': drm,
+            'render_processes': processes, 'memory': read_text('/proc/meminfo'),
+            'hardware_observation': {name: read_text('/sys/firmware/on5xelte-hwstate/' + name)
+                                     for name in ['cpu_clock_state', 'gpu_power_state', 'thermal_observation']},
+            'buck1_observation': {path.parent.name: read_text(path)
+                                  for path in Path('/sys/bus/platform/devices').glob('*/buck1_observation')},
+            'render_journal': output(['journalctl', '-b', '_COMM=phoc', '_COMM=phrog',
+                                      '_COMM=phosh', '_COMM=phosh-tour', '-n', '200', '--no-pager']),
+            'fastfetch_installed': Path('/usr/bin/fastfetch').is_file()}
+
 def output(command, limit=65536):
     p = subprocess.run(command, capture_output=True, text=True, timeout=10)
     return (p.stdout + p.stderr)[-limit:]
@@ -53,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/v1/logs':
                 self.reply(200, {'logs': {'journal': output(['journalctl', '-b', '-n', '250', '--no-pager']),
                                          'kernel': output(['dmesg'])}})
+            elif self.path == '/v1/diagnostics':
+                self.reply(200, diagnostics())
             else:
                 self.reply(404, {'error': 'Unknown endpoint'})
         except (OSError, ValueError, subprocess.SubprocessError) as e:

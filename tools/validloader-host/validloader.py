@@ -155,7 +155,7 @@ def main():
     p.add_argument('--usb-path'); p.add_argument('--json', action='store_true')
     p.add_argument('--key', type=Path, default=Path(__file__).with_name('package-signing.pub.pem'))
     sub = p.add_subparsers(dest='command', required=True)
-    for name in ['devices', 'status', 'logs']:
+    for name in ['devices', 'status', 'logs', 'diagnostics']:
         sub.add_parser(name)
     mode = sub.add_parser('mode'); mode.add_argument('mode', choices=['boot', 'flash', 'pfm'])
     inspect = sub.add_parser('inspect'); inspect.add_argument('package', type=Path)
@@ -250,8 +250,8 @@ def main():
             package.close()
     else:
         c = connect_wait(a.usb_path)
-        if a.command == 'status':
-            result = c.call('GET', 'status')
+        if a.command in ['status', 'diagnostics']:
+            result = c.call('GET', a.command)
         elif a.command == 'mode':
             result = request_mode(c, a.mode)
         elif a.command == 'factory-reset':

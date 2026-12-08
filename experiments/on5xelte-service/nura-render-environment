@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Sourced after greetd sanitizes the session environment, in both wrappers.
+# GTK4 in Nura requires GLES3; Mali-T720 provides GLES2. Cairo stays explicit.
+export GSK_RENDERER=cairo
+export WLR_RENDERER=pixman
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+export LIBGL_ALWAYS_SOFTWARE=1

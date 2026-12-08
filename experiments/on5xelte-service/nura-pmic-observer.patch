@@ -1,0 +1,52 @@
+diff --git a/drivers/mfd/s2mpu06.c b/drivers/mfd/s2mpu06.c
+--- a/drivers/mfd/s2mpu06.c
++++ b/drivers/mfd/s2mpu06.c
+@@ -200,6 +200,40 @@
+ 				    regmap_irq_get_domain(s2m->irq_data));
+ }
+ 
++/* Read only the two non-clearing BUCK1 control/selector registers. */
++static ssize_t buck1_observation_show(struct device *dev,
++				      struct device_attribute *attr, char *buf)
++{
++	struct s2mpu06 *s2m = dev_get_drvdata(dev);
++	unsigned int control, selector, again_control, again_selector;
++	int ret;
++
++	ret = regmap_read(s2m->pmic, 0x13, &control);
++	if (ret)
++		return ret;
++	ret = regmap_read(s2m->pmic, 0x15, &selector);
++	if (ret)
++		return ret;
++	ret = regmap_read(s2m->pmic, 0x13, &again_control);
++	if (ret)
++		return ret;
++	ret = regmap_read(s2m->pmic, 0x15, &again_selector);
++	if (ret)
++		return ret;
++	if (control != again_control || selector != again_selector)
++		return -EAGAIN;
++	return sysfs_emit(buf, "{\"enabled\":%s,\"mode\":%u,"
++	 "\"configured_microvolts\":%u,\"adc_measurement\":false,"
++	 "\"rail_writes\":false}\n",
++	 control & 0xc0 ? "true" : "false", (control >> 6) & 3,
++	 400000 + 6250 * selector);
++}
++static DEVICE_ATTR_RO(buck1_observation);
++static struct attribute *s2mpu06_observer_attrs[] = {
++	&dev_attr_buck1_observation.attr, NULL,
++};
++ATTRIBUTE_GROUPS(s2mpu06_observer);
++
+ static const struct of_device_id s2mpu06_of_match[] = {
+ 	{ .compatible = "samsung,s2mpu06-pmic" },
+ 	{ }
+@@ -211,6 +245,7 @@
+ 	.driver = {
+ 		.name = "s2mpu06",
+ 		.of_match_table = s2mpu06_of_match,
++		.dev_groups = s2mpu06_observer_groups,
+ 	},
+ };
+ module_platform_driver(s2mpu06_driver);

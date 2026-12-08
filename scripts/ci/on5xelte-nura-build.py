@@ -34,6 +34,9 @@ def reuse_kernel(build, out, repo):
     assert cache['linux'] == 'fe6ff8d5d675c01793b9f051d16055dd4aa75244'
     run(['git', 'fetch', '--depth=1', 'origin', cache['source_commit']])
     inputs = ['experiments/on5xelte-service/config.fragment', 'experiments/on5xelte-service/nura.config.fragment',
+              'experiments/on5xelte-service/on5xelte-hwstate.c',
+              'experiments/on5xelte-service/nura-pmic-observer.patch',
+              'scripts/ci/on5xelte-nura-build.py',
               'experiments/on5xelte-smp-verbose/early-framebuffer.patch',
               *['experiments/on5xelte-usb-ssh/' + n + '.patch' for n in
                 ['usb-cmu', 'buttons', 'pmic-irq-fault', 'binding-examples', 'touch', 'restart', 'storage']]]
@@ -91,6 +94,12 @@ def main():
         for patch in ['early-framebuffer', 'usb-cmu', 'buttons', 'pmic-irq-fault', 'binding-examples', 'touch', 'restart', 'storage']:
             run(['git', '-C', linux, 'apply', '--check', base / 'kernel-input' / (patch + '.patch')])
             run(['git', '-C', linux, 'apply', base / 'kernel-input' / (patch + '.patch')])
+        observer_patch = E / 'nura-pmic-observer.patch'
+        run(['git', '-C', linux, 'apply', '--check', '--whitespace=error-all', observer_patch])
+        run(['git', '-C', linux, 'apply', observer_patch])
+        shutil.copy2(E / 'on5xelte-hwstate.c', linux / 'drivers/soc/samsung/on5xelte-hwstate.c')
+        with (linux / 'drivers/soc/samsung/Makefile').open('a') as stream:
+            stream.write('\nobj-$(CONFIG_EXYNOS_SPEEDY) += on5xelte-hwstate.o\n')
         (linux / '.config').write_bytes((base / 'kernel-input/resolved.config').read_bytes() + b'\n' + (E / 'nura.config.fragment').read_bytes())
         make = ['make', '-C', linux, 'ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-']
         run([*make, 'olddefconfig'])
@@ -98,6 +107,10 @@ def main():
         for symbol in ['SYSVIPC', 'CGROUPS', 'NAMESPACES', 'SECCOMP', 'BLK_DEV_LOOP', 'DRM_SIMPLEDRM', 'EXT4_FS', 'INOTIFY_USER', 'AUTOFS_FS']:
             if 'CONFIG_' + symbol + '=y' not in config:
                 raise SystemExit('Required Nura kernel option did not resolve: ' + symbol)
+        if 'CONFIG_DRM_PANFROST=m' not in config or 'CONFIG_EXYNOS_SPEEDY=y' not in config:
+            raise SystemExit('Panfrost module or built-in hardware observer did not resolve')
+        # Fail in the touched units before paying for the full kernel link.
+        run([*make, '-j2', 'drivers/mfd/s2mpu06.o', 'drivers/soc/samsung/on5xelte-hwstate.o'])
         run([*make, '-j2', 'Image', 'modules'])
         run([*make, 'INSTALL_MOD_PATH=' + str(out / 'kernel-root'), 'modules_install'])
         for link in (out / 'kernel-root/lib/modules').glob('*/*'):
@@ -203,7 +216,7 @@ url="https://nura.eco"
 arch="aarch64"
 license="GPL-2.0-only"
 options="!check !archcheck"
-depends="postmarketos-base linux-validloader-on5xelte python3 mesa-dri-gallium openssh"
+depends="postmarketos-base linux-validloader-on5xelte python3 mesa-dri-gallium openssh fastfetch"
 makedepends="devicepkg-dev"
 source="deviceinfo"
 build() { devicepkg_build "$startdir" "$pkgname"; }
@@ -267,7 +280,9 @@ ui_extras = False
         run(['sudo', 'sh', '-c', 'printf "%s\\n" "[keyfile]" "unmanaged-devices=interface-name:vldusb0" > "$1/usr/lib/NetworkManager/conf.d/99-validloader-usb.conf"', 'sh', mount])
         run(['sudo', 'mkdir', '-p', mount / 'etc/systemd/system/graphical.target.wants'])
         run(['sudo', 'ln', '-s', '../nura-boot-success.service', mount / 'etc/systemd/system/graphical.target.wants/nura-boot-success.service'])
-        run(['sudo', 'sh', '-c', 'printf "%s\\n" "LIBGL_ALWAYS_SOFTWARE=1" "WLR_RENDERER_ALLOW_SOFTWARE=1" >> "$1/etc/environment"', 'sh', mount])
+        run(['sudo', 'python3', ROOT / 'scripts/ci/on5xelte-nura-render-setup.py', '--root', mount])
+        if not (mount / 'usr/bin/fastfetch').is_file():
+            raise SystemExit('Required fastfetch binary absent from exported rootfs')
         # The deliberately small target kernel omits core dumps. Do not let
         # systemd repeatedly start a registrar for a nonexistent kernel API.
         for unit in ['systemd-coredump-register.service', 'systemd-coredumpd.service']:
@@ -276,6 +291,7 @@ ui_extras = False
         # Cortex-A53 check executes target userspace only inside Actions.
         run(['sudo', 'cp', '/usr/bin/qemu-aarch64-static', mount / 'usr/bin/qemu-aarch64-static'])
         run(['sudo', 'chroot', mount, '/usr/bin/qemu-aarch64-static', '-cpu', 'cortex-a53', '/sbin/init', '--version'])
+        run(['sudo', 'chroot', mount, '/usr/bin/qemu-aarch64-static', '-cpu', 'cortex-a53', '/usr/bin/fastfetch', '--version'])
         run(['sudo', 'rm', mount / 'usr/bin/qemu-aarch64-static'])
         package_versions = subprocess.check_output(['sudo', 'cat', mount / 'lib/apk/db/installed'])
         (out / 'installed-apk-db.txt').write_bytes(package_versions)
