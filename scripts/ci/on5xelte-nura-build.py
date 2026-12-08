@@ -158,6 +158,7 @@ def main():
     kernel = aports / 'device/testing/linux-validloader-on5xelte'; kernel.mkdir()
     with tarfile.open(kernel / 'kernel.tar.gz', 'w:gz') as tar:
         tar.add(out / 'Image', arcname='Image'); tar.add(out / 'kernel.config', arcname='config')
+        tar.add(out / 'kernel.release', arcname='kernel.release')
         tar.add(out / 'kernel-root/lib', arcname='lib')
     checksum = hashlib.sha512((kernel / 'kernel.tar.gz').read_bytes()).hexdigest()
     (kernel / 'APKBUILD').write_text(f'''pkgname=linux-validloader-on5xelte
@@ -170,10 +171,11 @@ license="GPL-2.0-only"
 options="!check !strip !archcheck !tracedeps"
 source="kernel.tar.gz"
 package() {{
- install -Dm644 "$srcdir/Image" "$pkgdir/boot/vmlinuz-validloader-on5xelte"
+ install -Dm644 "$srcdir/Image" "$pkgdir/boot/vmlinuz"
  install -Dm644 "$srcdir/config" "$pkgdir/boot/config-validloader-on5xelte"
- mkdir -p "$pkgdir/lib"
- cp -a "$srcdir/lib/modules" "$pkgdir/lib/"
+ mkdir -p "$pkgdir/usr/lib"
+ cp -a "$srcdir/lib/modules" "$pkgdir/usr/lib/"
+ install -Dm644 "$srcdir/kernel.release" "$pkgdir/usr/share/kernel/validloader-on5xelte/kernel.release"
 }}
 sha512sums="{checksum}  kernel.tar.gz"
 ''')
