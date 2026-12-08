@@ -41,6 +41,11 @@ for n in $(seq 1 240); do
         echo NURA_FULL_UI_READY
         sleep 30
         journalctl -b -t phrog -t phoc -n 100 --no-pager
+        journalctl -b _UID=109 -n 250 --no-pager
+        ps -eo pid,comm,args
+        runuser -u greetd -- env XDG_RUNTIME_DIR=/run/user/109 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/109/bus gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.GetActive
+        runuser -u greetd -- env XDG_RUNTIME_DIR=/run/user/109 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/109/bus gsettings get org.gnome.desktop.session idle-delay
+        cat /sys/class/drm/card*-*/status /sys/class/drm/card*-*/dpms
         if python3 -c 'import runpy; assert runpy.run_path("/usr/libexec/validloader-state")["graphical_ready"]()'; then
             echo NURA_GREETER_SETTLED
         else
@@ -140,8 +145,8 @@ while :; do sleep 60; done
                 finally:
                     qmp.close()
                 pixels = (out / 'framebuffer.bin').read_bytes()
-                assert len(set(pixels)) > 10, 'Graphical-ready processes did not paint the framebuffer'
                 module('nura_ui_png', 'on5xelte-framebuffer-audit.py').png(out / 'phosh.png', pixels)
+                assert len(set(pixels)) > 10, 'Graphical-ready processes did not paint the framebuffer'
                 colors = Counter(struct.iter_unpack('<I', pixels))
                 # A startup spinner technically paints pixels but is not a
                 # completed greeter. Keep the PNG even when this gate fails.
