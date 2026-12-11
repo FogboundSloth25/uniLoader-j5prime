@@ -26,6 +26,14 @@ The installed `7e10d18` kernel config explicitly has `# CONFIG_COMPAT is not set
 The candidate Nura kernel now requires COMPAT and a native ARM32 boot check;
 this candidate has not been installed on the phone.
 
+[Actions run 48766919245](https://github.com/FogboundSloth25/uniLoader-j5prime/actions/runs/48766919245)
+at `795f30896ab348436634b049812be8eff32b2225` passed software checks, full Nura
+kernel/rootfs assembly and the target-kernel QEMU boot. The boot console contains
+`NURA_NATIVE_ARM32_PASS pointer_bits=32`, followed by `NURA_FULL_UI_READY` and
+`NURA_GREETER_SETTLED`. This qualifies native AArch32 execution under the target
+ARM64 kernel on QEMU Cortex-A53 and the existing ARM64 UI fixture. It does not
+qualify kbase, stock Mali, Exynos GPU resources or physical scanout.
+
 [Actions run 48768325475](https://github.com/FogboundSloth25/uniLoader-j5prime/actions/runs/48768325475)
 at `92ff2ee640d5b867e60c34834fdcb87b61fcfb19` also built the actual Android/Bionic
 ARM32 virgl worker and libepoxy, and reran the mixed-architecture fixture
