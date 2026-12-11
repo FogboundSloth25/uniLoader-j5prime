@@ -21,7 +21,18 @@ def configure(root):
         if not sep or first not in ['#!/bin/bash', '#!/bin/sh']:
             raise ValueError('Unrecognized session wrapper: ' + name)
         if include not in text:
-            path.write_text(first + '\n' + include + rest)
+            text = first + '\n' + include + rest
+        if name == 'usr/libexec/phrog-greetd-session':
+            # The wrapper's process-substitution logger owns the old journal
+            # stream. Attach the Phoc stream after dbus-run-session so _PID
+            # names the actual compositor, including when a private bus is used.
+            original = 'exec $dbus_command phoc '
+            direct = 'exec $dbus_command systemd-cat --identifier=phoc phoc '
+            if original in text:
+                text = text.replace(original, direct, 1)
+            elif direct not in text:
+                raise ValueError('Unrecognized Phrog compositor launch')
+        path.write_text(text)
     env = root / 'etc/environment'
     lines = env.read_text().splitlines() if env.exists() else []
     keys = {'LIBGL_ALWAYS_SOFTWARE', 'WLR_RENDERER_ALLOW_SOFTWARE', 'WLR_RENDERER', 'GSK_RENDERER'}
