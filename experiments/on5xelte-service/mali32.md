@@ -4,6 +4,28 @@ Status: compatibility bring-up, not an installed graphics driver.
 The existing aarch64 Nura/Phosh rootfs is retained. Stock proprietary files
 stay in private host storage and are never included in public CI artifacts.
 
+## Measured software result
+
+[Actions run 48766225228](https://github.com/FogboundSloth25/uniLoader-j5prime/actions/runs/48766225228)
+at `762604b20451bf39f4ce6f9281ff90a2215eab1d` passed both jobs:
+
+- Android/Bionic ARM32 API26 probe built and validated as ELF32 ARM with
+  `/system/bin/linker` and only libc/libdl direct dependencies.
+- A real ELF64 AArch64 GLES client used Mesa virpipe through an ELF32 ARM
+  virgl worker. Pixel readback was `51,102,153,255`; the ES3.1 compute shader
+  returned `0x7570`. Actual client version was ES3.2, renderer
+  `virgl (LLVMPIPE (LLVM 23.1.5, 128 bits))`.
+
+Both architectures were run with QEMU user emulation. The worker used software
+Mesa, not the stock blob. This proves this mixed-architecture transport works;
+it does not prove ES3.1 on the phone, native GPU execution, artifact correction
+or Phoc presentation through this backend. The exact rootfs hashes, package
+versions, executable hashes and raw logs are retained in the CI artifact.
+
+The installed `7e10d18` kernel config explicitly has `# CONFIG_COMPAT is not set`.
+The candidate Nura kernel now requires COMPAT and a native ARM32 boot check;
+this candidate has not been installed on the phone.
+
 ## Architecture and acceptance
 
 An ARM64 process cannot load an ARM32 shared object. libhybris bridges Bionic
