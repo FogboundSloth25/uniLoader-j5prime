@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 static void *mali;
-static PFNEGLGETPROCADDRESSPROC get_proc;
+static __typeof__(&eglGetProcAddress) get_proc;
 
 static void fail(const char *stage)
 {
@@ -34,7 +34,7 @@ static void *symbol(const char *name)
 	return value;
 }
 
-#define LOAD(type, name) type name = (type)symbol(#name)
+#define LOAD(name) __typeof__(&name) name = symbol(#name)
 
 int main(int argc, char **argv)
 {
@@ -75,11 +75,11 @@ int main(int argc, char **argv)
 		fprintf(stderr, "dlopen: %s\n", dlerror());
 		fail("bionic-load");
 	}
-	get_proc = (PFNEGLGETPROCADDRESSPROC)symbol("eglGetProcAddress");
-	LOAD(PFNEGLGETDISPLAYPROC, eglGetDisplay);
-	LOAD(PFNEGLINITIALIZEPROC, eglInitialize);
-	LOAD(PFNEGLQUERYSTRINGPROC, eglQueryString);
-	LOAD(PFNEGLGETERRORPROC, eglGetError);
+	get_proc = symbol("eglGetProcAddress");
+	LOAD(eglGetDisplay);
+	LOAD(eglInitialize);
+	LOAD(eglQueryString);
+	LOAD(eglGetError);
 	printf("MALI32_LOADED\n");
 	if (!strcmp(argv[1], "--load")) {
 		dlclose(mali);
@@ -95,14 +95,14 @@ int main(int argc, char **argv)
 	printf("EGL_VENDOR=%s\nEGL_VERSION=%s\nEGL_EXTENSIONS=%s\n",
 	       eglQueryString(display, EGL_VENDOR), eglQueryString(display, EGL_VERSION),
 	       eglQueryString(display, EGL_EXTENSIONS));
-	LOAD(PFNEGLCHOOSECONFIGPROC, eglChooseConfig);
-	LOAD(PFNEGLBINDAPIPROC, eglBindAPI);
-	LOAD(PFNEGLCREATECONTEXTPROC, eglCreateContext);
-	LOAD(PFNEGLCREATEPBUFFERSURFACEPROC, eglCreatePbufferSurface);
-	LOAD(PFNEGLMAKECURRENTPROC, eglMakeCurrent);
-	LOAD(PFNEGLDESTROYSURFACEPROC, eglDestroySurface);
-	LOAD(PFNEGLDESTROYCONTEXTPROC, eglDestroyContext);
-	LOAD(PFNEGLTERMINATEPROC, eglTerminate);
+	LOAD(eglChooseConfig);
+	LOAD(eglBindAPI);
+	LOAD(eglCreateContext);
+	LOAD(eglCreatePbufferSurface);
+	LOAD(eglMakeCurrent);
+	LOAD(eglDestroySurface);
+	LOAD(eglDestroyContext);
+	LOAD(eglTerminate);
 	EGLint config_attrs[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
 		EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR,
 		EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
@@ -121,9 +121,9 @@ int main(int argc, char **argv)
 	EGLSurface surface = eglCreatePbufferSurface(display, config, surface_attrs);
 	if (surface == EGL_NO_SURFACE || !eglMakeCurrent(display, surface, surface, context))
 		fail("egl-pbuffer");
-	LOAD(PFNGLGETSTRINGPROC, glGetString);
-	LOAD(PFNGLGETINTEGERVPROC, glGetIntegerv);
-	LOAD(PFNGLGETERRORPROC, glGetError);
+	LOAD(glGetString);
+	LOAD(glGetIntegerv);
+	LOAD(glGetError);
 	const char *renderer = (const char *)glGetString(GL_RENDERER);
 	const char *version = (const char *)glGetString(GL_VERSION);
 	if (!renderer || !version)
@@ -137,10 +137,10 @@ int main(int argc, char **argv)
 	    (gl_major == 3 && gl_minor < 1) || glGetError() != GL_NO_ERROR)
 		fail("hardware-gles31");
 
-	LOAD(PFNGLCLEARCOLORPROC, glClearColor);
-	LOAD(PFNGLCLEARPROC, glClear);
-	LOAD(PFNGLREADPIXELSPROC, glReadPixels);
-	LOAD(PFNGLFINISHPROC, glFinish);
+	LOAD(glClearColor);
+	LOAD(glClear);
+	LOAD(glReadPixels);
+	LOAD(glFinish);
 	glClearColor(.2f, .4f, .6f, 1.f);
 	glClear(GL_COLOR_BUFFER_BIT);
 	glFinish();
@@ -155,28 +155,28 @@ int main(int argc, char **argv)
 	printf("MALI32_PIXELS_PASS rgba=%u,%u,%u,%u\n", pixel[0], pixel[1], pixel[2], pixel[3]);
 
 	/* A real ES 3.1 compute/SSBO operation, beyond a version string. */
-	LOAD(PFNGLCREATESHADERPROC, glCreateShader);
-	LOAD(PFNGLSHADERSOURCEPROC, glShaderSource);
-	LOAD(PFNGLCOMPILESHADERPROC, glCompileShader);
-	LOAD(PFNGLGETSHADERIVPROC, glGetShaderiv);
-	LOAD(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog);
-	LOAD(PFNGLCREATEPROGRAMPROC, glCreateProgram);
-	LOAD(PFNGLATTACHSHADERPROC, glAttachShader);
-	LOAD(PFNGLLINKPROGRAMPROC, glLinkProgram);
-	LOAD(PFNGLGETPROGRAMIVPROC, glGetProgramiv);
-	LOAD(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog);
-	LOAD(PFNGLUSEPROGRAMPROC, glUseProgram);
-	LOAD(PFNGLGENBUFFERSPROC, glGenBuffers);
-	LOAD(PFNGLBINDBUFFERPROC, glBindBuffer);
-	LOAD(PFNGLBUFFERDATAPROC, glBufferData);
-	LOAD(PFNGLBINDBUFFERBASEPROC, glBindBufferBase);
-	LOAD(PFNGLDISPATCHCOMPUTEPROC, glDispatchCompute);
-	LOAD(PFNGLMEMORYBARRIERPROC, glMemoryBarrier);
-	LOAD(PFNGLMAPBUFFERRANGEPROC, glMapBufferRange);
-	LOAD(PFNGLUNMAPBUFFERPROC, glUnmapBuffer);
-	LOAD(PFNGLDELETEBUFFERSPROC, glDeleteBuffers);
-	LOAD(PFNGLDELETEPROGRAMPROC, glDeleteProgram);
-	LOAD(PFNGLDELETESHADERPROC, glDeleteShader);
+	LOAD(glCreateShader);
+	LOAD(glShaderSource);
+	LOAD(glCompileShader);
+	LOAD(glGetShaderiv);
+	LOAD(glGetShaderInfoLog);
+	LOAD(glCreateProgram);
+	LOAD(glAttachShader);
+	LOAD(glLinkProgram);
+	LOAD(glGetProgramiv);
+	LOAD(glGetProgramInfoLog);
+	LOAD(glUseProgram);
+	LOAD(glGenBuffers);
+	LOAD(glBindBuffer);
+	LOAD(glBufferData);
+	LOAD(glBindBufferBase);
+	LOAD(glDispatchCompute);
+	LOAD(glMemoryBarrier);
+	LOAD(glMapBufferRange);
+	LOAD(glUnmapBuffer);
+	LOAD(glDeleteBuffers);
+	LOAD(glDeleteProgram);
+	LOAD(glDeleteShader);
 	const char *source = "#version 310 es\nlayout(local_size_x=1) in;\n"
 		"layout(std430,binding=0) buffer Result { uint value; };\n"
 		"void main() { value=0x7570u; }\n";
