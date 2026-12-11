@@ -1,5 +1,8 @@
 name: J5 Prime actual kbase kernel module QEMU gate
 on:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths: [".github/workflows/on5xelte-kbase-qemu.yml"]
   workflow_dispatch:
     inputs:
       phone_run:
@@ -11,6 +14,7 @@ permissions:
   actions: read
 jobs:
   kernel-module:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
