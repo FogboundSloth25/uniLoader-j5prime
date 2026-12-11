@@ -35,6 +35,10 @@ def main():
     reporter = '''#!/bin/sh
 exec >/dev/ttyAMA0 2>&1
 echo NURA_SYSTEMD_REPORTER_READY
+if [ -e /proc/sys/fs/binfmt_misc/qemu-arm ] || ! /usr/libexec/nura-ci-arm32; then
+    echo NURA_FULL_UI_FAILED
+    exit 1
+fi
 diagnostics() {
     python3 - <<'PYDIAG'
 import json, runpy
@@ -90,8 +94,22 @@ while :; do sleep 60; done
         root.mkdir(parents=True); mount = tmp / 'mount'; mount.mkdir()
         fixture = root / 'rootfs.bin'
         run(['cp', '--reflink=auto', '--sparse=always', a.payload / 'rootfs.img', fixture])
+        arm32_source = tmp / 'native-arm32.c'
+        arm32_source.write_text('#include <stdio.h>\nint main(void) {\n'
+                               'if (sizeof(void *) != 4) return 1;\n'
+                               'puts("NURA_NATIVE_ARM32_PASS pointer_bits=32"); return 0; }\n')
+        arm32_binary = tmp / 'native-arm32'
+        run(['arm-linux-gnueabihf-gcc', '-static', '-O2', '-Wall', '-Wextra', '-Werror',
+             arm32_source, '-o', arm32_binary])
+        elf = arm32_binary.read_bytes()
+        assert elf[:5] == b'\x7fELF\x01' and int.from_bytes(elf[18:20], 'little') == 40
+        (out / 'arm32-binary.json').write_text(json.dumps({
+            'sha256': hashlib.sha256(elf).hexdigest(), 'elf_class': 32, 'machine': 'ARM',
+            'compiler': subprocess.check_output(['arm-linux-gnueabihf-gcc', '--version'], text=True),
+            'execution': 'Inside actual target ARM64 kernel; no guest qemu-arm binfmt handler allowed'}, indent=2) + '\n')
         run(['sudo', 'mount', '-o', 'loop', fixture, mount])
         try:
+            run(['sudo', 'install', '-Dm755', arm32_binary, mount / 'usr/libexec/nura-ci-arm32'])
             # Explicit fixture changes: serial observer, no physical input/USB,
             # and suppress only the failure reboot so its evidence can be read.
             files = {
@@ -154,6 +172,7 @@ while :; do sleep 60; done
                     if any(marker in text for marker in ['Kernel panic', 'NURA_FULL_UI_FAILED', 'NURA_BOOT_FAILED:']):
                         raise AssertionError(text[-12000:])
                     if 'NURA_GREETER_SETTLED' in text:
+                        assert 'NURA_NATIVE_ARM32_PASS pointer_bits=32' in text, 'Native ARM32 execution not demonstrated'
                         break
                     assert proc.poll() is None, text[-10000:]
                     time.sleep(.5)
@@ -181,6 +200,7 @@ while :; do sleep 60; done
     (out / 'result.json').write_text(json.dumps({'result': 'PASS', 'kernel': 'actual target Nura Image',
         'rootfs': 'actual generated Nura edge ext4 image with fixture-only serial observer',
         'init': 'production nura-init with explicit virtio geometry substitution',
+        'arm32': 'Static ELF32 ARM executable completed natively under the target ARM64 kernel',
         'graphical_success': 'Current Phoc shell-state UP, Phrog or Phosh process, Wayland socket and DRM card; CI rechecks after 30 seconds',
         'framebuffer': 'actual simpledrm scanout RAM captured after 30 seconds with the graphical session still alive; non-background area exceeds 1%', 'CPU': 'Cortex-A53, four CPUs',
         'hardware': 'Exynos MMC/USB/input/PHY/Mali-T720 not emulated; fixture substitutes Pixman/Cairo, never GPU qualification', 'initramfs': proof}, indent=2) + '\n')

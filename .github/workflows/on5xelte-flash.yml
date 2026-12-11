@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential gcc-aarch64-linux-gnu libc6-dev-arm64-cross flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-user-static qemu-system-arm binfmt-support kpartx e2fsprogs util-linux cpio python3
+          sudo apt-get install -y --no-install-recommends build-essential gcc-aarch64-linux-gnu libc6-dev-arm64-cross gcc-arm-linux-gnueabihf libc6-dev-armhf-cross flex bison libssl-dev libelf-dev bc device-tree-compiler qemu-user-static qemu-system-arm binfmt-support kpartx e2fsprogs util-linux cpio python3
           sudo update-binfmts --enable qemu-aarch64
       - name: Build distinct Nura kernel and ready ext4 rootfs
         run: python3 scripts/ci/on5xelte-nura-build.py --service-run '${{ inputs.service_run }}'
