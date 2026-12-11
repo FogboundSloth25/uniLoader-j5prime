@@ -1,0 +1,28 @@
+name: J5 Prime stock Mali ARM32 compatibility probe
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - "experiments/on5xelte-service/mali32-probe.c"
+      - "scripts/ci/on5xelte-mali32-build.py"
+      - ".github/workflows/on5xelte-mali32.yml"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install pinned Android cross toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'
+      - name: Build ARM32 Bionic probe without proprietary files
+        run: python3 scripts/ci/on5xelte-mali32-build.py --ndk "$ANDROID_HOME/ndk/27.2.12479018"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: on5xelte-mali32-probe-${{ github.sha }}
+          path: dist/mali32/
+          if-no-files-found: error
+          retention-days: 14
