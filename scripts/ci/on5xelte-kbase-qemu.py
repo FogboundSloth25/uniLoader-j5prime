@@ -133,7 +133,7 @@ poweroff -f
     if any(check[n]['raw'] != row['raw'] for n, row in records.items() if n != 'init'):
         raise SystemExit('Original initramfs record changed')
     command = ['qemu-system-aarch64', '-M', 'virt,gic-version=2', '-cpu', 'cortex-a53',
-               '-smp', '4', '-m', '512M', '-nographic', '-no-reboot',
+               '-smp', '4', '-m', '512M', '-nographic', '-no-reboot', '-nic', 'none',
                '-kernel', str(payload / 'Image'), '-initrd', str(ramfs),
                '-append', 'console=ttyAMA0 rdinit=/init panic=-1']
     (out / 'command.json').write_text(json.dumps(command, indent=2) + '\n')
