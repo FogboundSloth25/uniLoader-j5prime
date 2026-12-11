@@ -478,6 +478,27 @@ index 58e7335..bf2224f 100644
  #endif
  MODULE_VERSION(MALI_RELEASE_NAME " (UK version " \
  		__stringify(BASE_UK_VERSION_MAJOR) "." \
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_mem_view.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_mem_view.c
+index 8f46117..bc0071b 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_mem_view.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_mem_view.c
+@@ -199,12 +199,14 @@ out:
+ static int debug_mem_open(struct inode *i, struct file *file)
+ {
+ 	struct file *kctx_file = i->i_private;
+-	struct kbase_context *kctx = kctx_file->private_data;
++	struct kbase_context *kctx;
+ 	struct debug_mem_data *mem_data;
+ 	int ret;
+ 
+-	if (get_file_rcu(kctx_file) == 0)
++	kctx_file = get_file_active(&kctx_file);
++	if (!kctx_file)
+ 		return -ENOENT;
++	kctx = kctx_file->private_data;
+ 
+ 	ret = seq_open(file, &ops);
+ 	if (ret)
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_defs.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_defs.h
 index 1836485..ba4035a 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_defs.h
@@ -873,7 +894,7 @@ index 04015e1..4c5caad 100644
  	alloc->imported.umm.sgt = NULL;
  	alloc->nents = 0;
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h
-index a873bb1..fe53670 100644
+index a873bb1..42c5b33 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h
 @@ -1243,7 +1243,7 @@ void kbase_free_phy_pages_helper_locked(struct kbase_mem_phy_alloc *alloc,
@@ -881,7 +902,7 @@ index a873bb1..fe53670 100644
  static inline void kbase_set_dma_addr(struct page *p, dma_addr_t dma_addr)
  {
 -	SetPagePrivate(p);
-+	folio_set_private(page_folio(p));
++	/* Linux 7.4 derives private ownership from the nonzero value. */
  	if (sizeof(dma_addr_t) > sizeof(p->private)) {
  		/* on 32-bit ARM with LPAE dma_addr_t becomes larger, but the
  		 * private field stays the same. So we have to be clever and
@@ -890,7 +911,7 @@ index a873bb1..fe53670 100644
  static inline void kbase_clear_dma_addr(struct page *p)
  {
 -	ClearPagePrivate(p);
-+	folio_clear_private(page_folio(p));
++	set_page_private(p, 0);
  }
  
  /**
