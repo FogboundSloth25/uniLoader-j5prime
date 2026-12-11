@@ -16,7 +16,7 @@
 static void *mali;
 static __typeof__(&eglGetProcAddress) get_proc;
 
-static void fail(const char *stage)
+static _Noreturn void fail(const char *stage)
 {
 	fprintf(stderr, "MALI32_FAIL stage=%s\n", stage);
 	exit(1);
@@ -38,7 +38,12 @@ static void *symbol(const char *name)
 
 int main(int argc, char **argv)
 {
-	if (sizeof(void *) != 4 || argc != 3 ||
+#ifdef VTEST_TRANSPORT_PROBE
+	const size_t expected_pointer_bytes = 8;
+#else
+	const size_t expected_pointer_bytes = 4;
+#endif
+	if (sizeof(void *) != expected_pointer_bytes || argc != 3 ||
 	    (strcmp(argv[1], "--abi") && strcmp(argv[1], "--load") && strcmp(argv[1], "--render"))) {
 		fprintf(stderr, "Usage (ARM32 only): %s --abi /dev/mali0 | --load|--render /absolute/libGLES_mali.so\n", argv[0]);
 		return 2;
@@ -133,7 +138,13 @@ int main(int argc, char **argv)
 	GLint gl_major = 0, gl_minor = 0;
 	glGetIntegerv(GL_MAJOR_VERSION, &gl_major);
 	glGetIntegerv(GL_MINOR_VERSION, &gl_minor);
-	if (!strstr(renderer, "Mali") || !strstr(renderer, "T720") || gl_major < 3 ||
+#ifdef VTEST_TRANSPORT_PROBE
+	/* Software fixture only: proves ARM64->ARM32 command transport, not Mali. */
+	int renderer_matches = strstr(renderer, "virgl") != NULL;
+#else
+	int renderer_matches = strstr(renderer, "Mali") && strstr(renderer, "T720");
+#endif
+	if (!renderer_matches || gl_major < 3 ||
 	    (gl_major == 3 && gl_minor < 1) || glGetError() != GL_NO_ERROR)
 		fail("hardware-gles31");
 
