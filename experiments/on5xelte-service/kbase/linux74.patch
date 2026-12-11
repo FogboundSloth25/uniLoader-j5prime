@@ -1,3 +1,16 @@
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/Kconfig b/driver/product/kernel/drivers/gpu/arm/midgard/Kconfig
+index 7c10016..e4fe482 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/Kconfig
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/Kconfig
+@@ -22,6 +22,8 @@
+ 
+ menuconfig MALI_MIDGARD
+ 	tristate "Mali Midgard series support"
++	depends on ARM64 && COMPAT && OF && REGULATOR && THERMAL
++	depends on PM_GENERIC_DOMAINS && DRM_PANFROST = n
+ 	select GPU_TRACEPOINTS if ANDROID
+ 	default n
+ 	help
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c
 index dd0279a..4fec2f1 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c
@@ -113,7 +126,7 @@ index fe03883..9caf690 100644
  #define BASE_MAX_COHERENT_GROUPS 16
  
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
-index 58e7335..bf2224f 100644
+index 58e7335..b5d988f 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
 @@ -60,6 +60,8 @@
@@ -415,8 +428,11 @@ index 58e7335..bf2224f 100644
  
  	kfree(kbdev->gpu_props.prop_buffer);
  
-@@ -4534,7 +4434,7 @@ static int kbase_platform_device_remove(struct platform_device *pdev)
+@@ -4532,9 +4432,10 @@ static int kbase_platform_device_remove(struct platform_device *pdev)
+ 	if (kbdev->inited_subsys != 0)
+ 		dev_err(kbdev->dev, "Missing sub system termination\n");
  
++	dev_set_drvdata(&pdev->dev, NULL);
  	kbase_device_free(kbdev);
  
 -	return 0;
@@ -424,7 +440,7 @@ index 58e7335..bf2224f 100644
  }
  
  
-@@ -4620,11 +4520,8 @@ static int kbase_platform_device_probe(struct platform_device *pdev)
+@@ -4620,11 +4521,8 @@ static int kbase_platform_device_probe(struct platform_device *pdev)
  	 * this will be overridden by the highest operating point found
  	 */
  	core_props = &(kbdev->gpu_props.props.core_props);
@@ -438,7 +454,7 @@ index 58e7335..bf2224f 100644
  
  	err = kbase_device_init(kbdev);
  	if (err) {
-@@ -4843,19 +4740,8 @@ static int kbase_platform_device_probe(struct platform_device *pdev)
+@@ -4843,19 +4741,8 @@ static int kbase_platform_device_probe(struct platform_device *pdev)
   */
  static int kbase_device_suspend(struct device *dev)
  {
@@ -460,7 +476,7 @@ index 58e7335..bf2224f 100644
  }
  
  /**
-@@ -4982,6 +4868,8 @@ static int kbase_device_runtime_idle(struct device *dev)
+@@ -4982,6 +4869,8 @@ static int kbase_device_runtime_idle(struct device *dev)
   */
  static const struct dev_pm_ops kbase_pm_ops = {
  	.suspend = kbase_device_suspend,
@@ -469,7 +485,7 @@ index 58e7335..bf2224f 100644
  	.resume = kbase_device_resume,
  #ifdef KBASE_PM_RUNTIME
  	.runtime_suspend = kbase_device_runtime_suspend,
-@@ -5054,7 +4942,7 @@ module_exit(kbase_driver_exit);
+@@ -5054,7 +4943,7 @@ module_exit(kbase_driver_exit);
  
  MODULE_LICENSE("GPL");
  #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0))
