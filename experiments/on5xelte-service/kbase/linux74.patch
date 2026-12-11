@@ -1454,6 +1454,37 @@ index 395ed69..2874cc0 100644
  
  /**
   * Platform specific configuration functions
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/tests/kutf/kutf_suite.c b/driver/product/kernel/drivers/gpu/arm/midgard/tests/kutf/kutf_suite.c
+index f3a8e9b..b9bde2a 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/tests/kutf/kutf_suite.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/tests/kutf/kutf_suite.c
+@@ -670,20 +670,14 @@ void kutf_add_test_with_filters_and_data(
+ 	}
+ 
+ 	test_func->filters = filters;
+-	tmp = debugfs_create_x32("filters", S_IROTH, test_func->dir,
+-				 &test_func->filters);
+-	if (!tmp) {
+-		pr_err("Failed to create debugfs file \"filters\" when adding test %s\n", name);
+-		goto fail_file;
+-	}
++	/* Scalar debugfs helpers return void; debugfs failure is non-fatal. */
++	debugfs_create_x32("filters", S_IROTH, test_func->dir,
++			   &test_func->filters);
+ 
+ 	test_func->test_id = id;
+-	tmp = debugfs_create_u32("test_id", S_IROTH, test_func->dir,
+-				 &test_func->test_id);
+-	if (!tmp) {
+-		pr_err("Failed to create debugfs file \"test_id\" when adding test %s\n", name);
+-		goto fail_file;
+-	}
++	/* Scalar debugfs helpers return void; debugfs failure is non-fatal. */
++	debugfs_create_u32("test_id", S_IROTH, test_func->dir,
++			   &test_func->test_id);
+ 
+ 	for (i = 0; i < suite->fixture_variants; i++) {
+ 		if (create_fixture_variant(test_func, i)) {
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c b/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
 index 3aab51a..1479c2e 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c

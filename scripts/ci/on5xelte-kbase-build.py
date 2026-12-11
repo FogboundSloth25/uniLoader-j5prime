@@ -175,6 +175,10 @@ def main():
         # Link only the relocatable driver object. No modpost without a genuine
         # kernel Module.symvers; no fake empty symbol/version files.
         run([*make, '-k', '-j2', 'M=' + str(driver), 'mali_kbase.o'])
+        # KUTF is selected by the driver's debug configuration but is a sibling
+        # module, so linking mali_kbase.o alone does not compile its sources.
+        if any('CONFIG_MALI_KUTF=' + value in resolved.splitlines() for value in ('y', 'm')):
+            run([*make, '-j2', 'M=' + str(driver), 'tests/kutf/kutf_suite.o'])
         obj = driver / 'mali_kbase.o'
         run(['aarch64-linux-gnu-readelf', '-h', obj])
         (out / 'undefined-symbols.txt').write_text(subprocess.check_output(
