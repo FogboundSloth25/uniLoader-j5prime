@@ -36,6 +36,65 @@ static void *symbol(const char *name)
 
 #define LOAD(name) __typeof__(&name) name = symbol(#name)
 
+static uint64_t little_value(const uint8_t *data, size_t size)
+{
+	uint64_t value = 0;
+	for (size_t i = 0; i < size; i++)
+		value |= (uint64_t)data[i] << (i * 8);
+	return value;
+}
+
+static void gpu_properties(int fd)
+{
+	struct set_flags { uint32_t flags; } flags = { 1u << 1 };
+	struct get_props { uint64_t buffer; uint32_t size, flags; } props = { 0 };
+	_Static_assert(sizeof(flags) == 4, "SET_FLAGS layout");
+	_Static_assert(sizeof(props) == 16, "GPUPROPS compat layout");
+	/* Monitor context explicitly disables GPU job submission for this gate. */
+	if (ioctl(fd, _IOW(0x80, 1, struct set_flags), &flags) < 0)
+		fail("kbase-monitor-context");
+	int size = ioctl(fd, _IOW(0x80, 3, struct get_props), &props);
+	if (size <= 0 || size > 65536)
+		fail("kbase-props-size");
+	uint8_t *data = calloc((size_t)size, 1);
+	if (!data)
+		fail("kbase-props-memory");
+	props.buffer = (uintptr_t)data;
+	props.size = (uint32_t)size;
+	int received = ioctl(fd, _IOW(0x80, 3, struct get_props), &props);
+	if (received != size)
+		fail("kbase-props-read");
+	uint64_t product = 0, raw_id = 0, core_texture = 0, raw_texture = 0;
+	unsigned seen = 0;
+	for (size_t at = 0; at < (size_t)size;) {
+		if ((size_t)size - at < 4)
+			fail("kbase-props-key-bounds");
+		uint32_t key = (uint32_t)little_value(data + at, 4);
+		size_t bytes = (size_t)1 << (key & 3);
+		uint32_t id = key >> 2;
+		at += 4;
+		if (bytes > (size_t)size - at)
+			fail("kbase-props-value-bounds");
+		uint64_t value = little_value(data + at, bytes);
+		at += bytes;
+		switch (id) {
+		case 1: product = value; seen |= 1; break;
+		case 55: raw_id = value; seen |= 2; break;
+		case 80: core_texture = value; seen |= 4; break;
+		case 81: raw_texture = value; seen |= 8; break;
+		default: break;
+		}
+	}
+	free(data);
+	printf("KBASE_PROPERTIES product=0x%llx raw_gpu_id=0x%llx texture3=0x%llx raw_texture3=0x%llx\n",
+	       (unsigned long long)product, (unsigned long long)raw_id,
+	       (unsigned long long)core_texture, (unsigned long long)raw_texture);
+	if (seen != 15 || product != 0x720 || (raw_id >> 16) != 0x720 ||
+	    core_texture != raw_texture)
+		fail("kbase-t720-properties");
+	puts("MALI32_PROPERTIES_PASS no_gpu_jobs_submitted=1");
+}
+
 int main(int argc, char **argv)
 {
 #ifdef VTEST_TRANSPORT_PROBE
@@ -64,14 +123,16 @@ int main(int argc, char **argv)
 		}
 		int ret = ioctl(fd, _IOWR(0x80, 0, struct version_check), &version);
 		int saved_errno = errno;
-		close(fd);
 		if (ret < 0) {
+			close(fd);
 			fprintf(stderr, "VERSION_CHECK: %s\n", strerror(saved_errno));
 			fail("kbase-version-ioctl");
 		}
 		printf("KBASE_VERSION=%u.%u\n", version.major, version.minor);
 		if (version.major != 11 || version.minor != 5)
 			fail("kbase-version-negotiation");
+		gpu_properties(fd);
+		close(fd);
 		printf("MALI32_ABI_PASS\n");
 		return 0;
 	}

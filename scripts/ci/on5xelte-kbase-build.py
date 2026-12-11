@@ -157,14 +157,14 @@ def main():
         (out / 'kernel.config').write_text(resolved)
         for setting in ['CONFIG_MALI_MIDGARD=m', 'CONFIG_COMPAT=y',
                         'CONFIG_ARM64_4K_PAGES=y', 'CONFIG_SYNC_FILE=y',
-                        'CONFIG_MALI_DMA_FENCE=y', '# CONFIG_DRM_PANFROST is not set',
-                        '# CONFIG_MALI_DEVFREQ is not set']:
+                        'CONFIG_MALI_DMA_FENCE=y', '# CONFIG_DRM_PANFROST is not set']:
             if setting not in resolved.splitlines():
                 raise SystemExit('Unresolved required configuration: ' + setting)
         # Kconfig omits symbols hidden below an unselected expert menu. Their
         # definitions exist in the pinned Kconfig; absence resolves to n.
-        if any('CONFIG_MALI_NO_MALI=' + v in resolved for v in ('y', 'm')):
-            raise SystemExit('Mock GPU must never be enabled')
+        for symbol in ('MALI_NO_MALI', 'MALI_DEVFREQ', 'MALI_MIDGARD_DVFS'):
+            if any('CONFIG_' + symbol + '=' + v in resolved for v in ('y', 'm')):
+                raise SystemExit('Mock GPU or unqualified DVFS enabled: ' + symbol)
         if args.phone_kernel:
             for setting in ['CONFIG_EXYNOS_SPEEDY=y', 'CONFIG_EXYNOS_PM_DOMAINS=y',
                             'CONFIG_REGULATOR_S2MPU06_FIRMWARE=y', 'CONFIG_EXYNOS_THERMAL=y',

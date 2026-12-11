@@ -1,0 +1,32 @@
+name: J5 Prime actual kbase kernel module QEMU gate
+on:
+  workflow_dispatch:
+    inputs:
+      phone_run:
+        description: Successful matching full kbase phone-kernel run
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kernel-module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install ARM32 fixture compiler and ARM64 system emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-system-arm
+      - name: Load real module and execute ARM32 under actual candidate kernel
+        run: python3 scripts/ci/on5xelte-kbase-qemu.py --phone-run '${{ inputs.phone_run }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: on5xelte-kbase-module-qemu-${{ github.sha }}
+          path: dist/kbase-qemu/
+          if-no-files-found: error
+          retention-days: 14
