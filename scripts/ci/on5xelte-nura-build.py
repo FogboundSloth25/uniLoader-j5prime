@@ -110,7 +110,7 @@ def main():
         make = ['make', '-C', linux, 'ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-']
         run([*make, 'olddefconfig'])
         config = (linux / '.config').read_text()
-        for symbol in ['SYSVIPC', 'CGROUPS', 'NAMESPACES', 'SECCOMP', 'BLK_DEV_LOOP', 'DRM_SIMPLEDRM', 'EXT4_FS', 'INOTIFY_USER', 'AUTOFS_FS']:
+        for symbol in ['ARM64_4K_PAGES', 'COMPAT', 'SYSVIPC', 'CGROUPS', 'NAMESPACES', 'SECCOMP', 'BLK_DEV_LOOP', 'DRM_SIMPLEDRM', 'EXT4_FS', 'INOTIFY_USER', 'AUTOFS_FS']:
             if 'CONFIG_' + symbol + '=y' not in config:
                 raise SystemExit('Required Nura kernel option did not resolve: ' + symbol)
         if any(line not in config for line in ['CONFIG_DRM_PANFROST=m', 'CONFIG_EXYNOS_SPEEDY=y',

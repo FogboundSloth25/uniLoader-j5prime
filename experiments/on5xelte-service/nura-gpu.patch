@@ -308,7 +308,7 @@ index 0000000..a6096a4
 +		return -ENOMEM;
 +	/* MIF remains powered. Require its selected PLL already running.
 +	 * clk_prepare_enable below takes a CCF reference; it never sets rate
-+	 * or selection, and is reached only after clk_is_enabled confirms the
++	 * or selection, and is reached only after clk_hw_is_enabled confirms the
 +	 * firmware/other consumer already enabled this parent. */
 +	parent_sel = FIELD_GET(GENMASK(13, 12), readl(g->mif + 0x228));
 +	if (parent_sel > 2)
@@ -317,7 +317,7 @@ index 0000000..a6096a4
 +	if (IS_ERR(g->parent_vote))
 +		return dev_err_probe(dev, PTR_ERR(g->parent_vote),
 +				     "Selected MIF PLL parent unavailable\n");
-+	enabled = clk_is_enabled(g->parent_vote);
++	enabled = clk_hw_is_enabled(__clk_get_hw(g->parent_vote));
 +	if (enabled <= 0)
 +		return dev_err_probe(dev, enabled < 0 ? enabled : -EHOSTDOWN,
 +				     "Selected MIF PLL parent is not already enabled\n");

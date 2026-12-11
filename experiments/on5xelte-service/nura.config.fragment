@@ -1,5 +1,7 @@
 # Target OS kernel only. Do not impose the full userspace profile on the loader.
 CONFIG_LOCALVERSION="-on5xelte-nura"
+CONFIG_ARM64_4K_PAGES=y
+CONFIG_COMPAT=y
 CONFIG_SYSVIPC=y
 CONFIG_MODULES=y
 CONFIG_MODULE_UNLOAD=y
