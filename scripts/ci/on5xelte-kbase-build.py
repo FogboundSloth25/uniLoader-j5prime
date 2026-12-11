@@ -58,13 +58,17 @@ def main():
         run(['bash', linux / 'scripts/kconfig/merge_config.sh', '-m', '.config', config], cwd=linux)
         run([*make, 'olddefconfig'])
         resolved = (linux / '.config').read_text()
+        (out / 'kernel.config').write_text(resolved)
         for setting in ['CONFIG_MALI_MIDGARD=m', 'CONFIG_COMPAT=y',
                         'CONFIG_ARM64_4K_PAGES=y', 'CONFIG_SYNC_FILE=y',
                         'CONFIG_MALI_DMA_FENCE=y', '# CONFIG_DRM_PANFROST is not set',
-                        '# CONFIG_MALI_DEVFREQ is not set', '# CONFIG_MALI_NO_MALI is not set']:
+                        '# CONFIG_MALI_DEVFREQ is not set']:
             if setting not in resolved.splitlines():
                 raise SystemExit('Unresolved required configuration: ' + setting)
-        (out / 'kernel.config').write_text(resolved)
+        # Kconfig omits symbols hidden below an unselected expert menu. Their
+        # definitions exist in the pinned Kconfig; absence resolves to n.
+        if any('CONFIG_MALI_NO_MALI=' + v in resolved for v in ('y', 'm')):
+            raise SystemExit('Mock GPU must never be enabled')
         run([*make, '-j2', 'modules_prepare'])
         # Link only the relocatable driver object. No modpost without a genuine
         # kernel Module.symvers; no fake empty symbol/version files.

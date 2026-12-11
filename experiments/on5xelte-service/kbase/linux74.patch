@@ -91,18 +91,19 @@ index 6b9b686..52d2bce 100644
  	hrtimer_start(&kbdev->pm.backend.metrics.timer,
  			HR_TIMER_DELAY_MSEC(kbdev->pm.dvfs_period),
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
-index 58e7335..e42ab05 100644
+index 58e7335..bf2224f 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
-@@ -60,6 +60,7 @@
+@@ -60,6 +60,8 @@
  #endif
  
  #include <linux/module.h>
 +#include <linux/irq.h>
++#include <linux/thermal.h>
  #include <linux/init.h>
  #include <linux/poll.h>
  #include <linux/kernel.h>
-@@ -881,41 +882,20 @@ static struct kbase_device *to_kbase_device(struct device *dev)
+@@ -881,41 +883,20 @@ static struct kbase_device *to_kbase_device(struct device *dev)
  static int assign_irqs(struct platform_device *pdev)
  {
  	struct kbase_device *kbdev = to_kbase_device(&pdev->dev);
@@ -152,7 +153,231 @@ index 58e7335..e42ab05 100644
  	return 0;
  }
  
-@@ -4379,13 +4359,13 @@ static const struct attribute_group kbase_attr_group = {
+@@ -3926,171 +3907,90 @@ static void registers_unmap(struct kbase_device *kbdev)
+ 	kbase_common_reg_unmap(kbdev);
+ }
+ 
++/* Prototype profile: real, checked external power retained until remove.
++ * The kbase shader/L2 state machine remains active. External runtime suspend
++ * has no errno-safe callback contract here and is deliberately not exposed.
++ */
+ static int power_control_init(struct platform_device *pdev)
+ {
+ 	struct kbase_device *kbdev = to_kbase_device(&pdev->dev);
+-	int err = 0;
++	struct thermal_zone_device *thermal;
++	int err, temp;
+ 
+-	if (!kbdev)
++	if (!kbdev || !of_machine_is_compatible("samsung,on5xelte") ||
++	    !of_device_is_compatible(pdev->dev.of_node, "samsung,exynos7570-mali"))
+ 		return -ENODEV;
+-
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 12, 0)) && defined(CONFIG_OF) \
+-			&& defined(CONFIG_REGULATOR)
+-	kbdev->regulator = regulator_get_optional(kbdev->dev, "mali");
+-	if (IS_ERR_OR_NULL(kbdev->regulator)) {
++	if (!pdev->dev.pm_domain)
++		return dev_err_probe(&pdev->dev, -EPROBE_DEFER, "G3D domain missing\n");
++	thermal = thermal_zone_get_zone_by_name("on5xelte-g3d-tmu");
++	if (IS_ERR(thermal))
++		return dev_err_probe(&pdev->dev, -EPROBE_DEFER, "G3D guard missing\n");
++	err = thermal_zone_get_temp(thermal, &temp);
++	if (err || temp >= 76000)
++		return dev_err_probe(&pdev->dev, err ? err : -ERANGE, "G3D guard refused\n");
++	/* Refuse dummy regulators: this must be the existing BUCK1 consumer. */
++	if (!of_find_property(pdev->dev.of_node, "mali-supply", NULL))
++		return -ENODEV;
++	kbdev->regulator = regulator_get(&pdev->dev, "mali");
++	if (IS_ERR(kbdev->regulator)) {
+ 		err = PTR_ERR(kbdev->regulator);
+ 		kbdev->regulator = NULL;
+-		if (err == -EPROBE_DEFER) {
+-			dev_err(&pdev->dev, "Failed to get regulator\n");
+-			return err;
+-		}
+-		dev_info(kbdev->dev,
+-			"Continuing without Mali regulator control\n");
+-		/* Allow probe to continue without regulator */
+-	}
+-	else {
+-		err = regulator_enable(kbdev->regulator);
+-		if (err) {
+-			dev_err(kbdev->dev, "Failed to enable regulator\n");
+-			return err;
+-		}
+-	}
+-#endif /* LINUX_VERSION_CODE >= 3, 12, 0 */
+-
+-#ifdef CONFIG_MALI_PLATFORM_DEVICETREE
+-	kbdev->mali_rst = of_reset_control_get_by_index(kbdev->dev->of_node, 0);
+-	if (IS_ERR_OR_NULL(kbdev->mali_rst)) {
+-		err = PTR_ERR(kbdev->mali_rst);
+-		kbdev->mali_rst = NULL;
+-		if (err == -EPROBE_DEFER) {
+-			dev_err(kbdev->dev, "Couldn't get mali reset line\n");
+-			goto fail;
+-		}
+-		dev_info(kbdev->dev,
+-			"Continuing without Mali reset line control\n");
+-	} else {
+-		reset_control_deassert(kbdev->mali_rst);
++		return err;
+ 	}
+-#endif
+-
+-	kbdev->bus_clk = of_clk_get(kbdev->dev->of_node, 1);
+-	if (IS_ERR_OR_NULL(kbdev->bus_clk)) {
+-		err = PTR_ERR(kbdev->bus_clk);
+-		kbdev->bus_clk = NULL;
+-		if (err == -EPROBE_DEFER) {
+-			dev_err(kbdev->dev, "Couldn't get the mali bus clock\n");
+-			goto fail;
+-		}
+-		dev_info(kbdev->dev,
+-			"Continuing without Mali bus clock\n");
+-	} else {
+-		err = clk_prepare_enable(kbdev->bus_clk);
+-		if (err) {
+-			dev_err(kbdev->dev,
+-				"Failed to prepare and enable bus clock (%d)\n",
+-				err);
+-			goto fail;
+-		}
++	err = regulator_enable(kbdev->regulator);
++	if (err)
++		goto put_supply;
++	if (regulator_is_enabled(kbdev->regulator) <= 0 ||
++	    regulator_get_voltage(kbdev->regulator) <= 0) {
++		err = -EIO;
++		goto disable_supply;
+ 	}
+-
+-	kbdev->clock = of_clk_get(kbdev->dev->of_node, 0);
+-	if (IS_ERR_OR_NULL(kbdev->clock)) {
++	/* The sole core provider owns bus/APB gates too. No invented reset or
++	 * second clock, and no rate/voltage writes to inherited shared rails.
++	 */
++	kbdev->clock = clk_get(&pdev->dev, "core");
++	if (IS_ERR(kbdev->clock)) {
+ 		err = PTR_ERR(kbdev->clock);
+ 		kbdev->clock = NULL;
+-		if (err == -EPROBE_DEFER) {
+-			dev_err(&pdev->dev, "Failed to get clock\n");
+-			goto fail;
+-		}
+-		dev_info(kbdev->dev, "Continuing without Mali clock control\n");
+-		/* Allow probe to continue without clock. */
+-	} else {
+-		err = clk_prepare_enable(kbdev->clock);
+-		if (err) {
+-			dev_err(kbdev->dev,
+-				"Failed to prepare and enable clock (%d)\n",
+-				err);
+-			goto fail;
+-		}
++		goto disable_supply;
+ 	}
+-
+-#if defined(CONFIG_OF) && defined(CONFIG_PM_OPP)
+-	/* Register the OPPs if they are available in device tree */
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0)) \
+-	|| defined(LSK_OPPV2_BACKPORT)
+-	err = dev_pm_opp_of_add_table(kbdev->dev);
+-#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 0))
+-	err = of_init_opp_table(kbdev->dev);
+-#else
+-	err = 0;
+-#endif /* LINUX_VERSION_CODE */
++	err = clk_prepare_enable(kbdev->clock);
+ 	if (err)
+-		dev_dbg(kbdev->dev, "OPP table not found\n");
+-#endif /* CONFIG_OF && CONFIG_PM_OPP */
+-
++		goto put_clock;
++	if (!clk_get_rate(kbdev->clock)) {
++		err = -EIO;
++		goto disable_clock;
++	}
++	dev_info(&pdev->dev, "G3D guarded retained-power profile; inherited clock %lu Hz\n",
++		 clk_get_rate(kbdev->clock));
+ 	return 0;
+ 
+-fail:
+-
+-if (kbdev->clock != NULL) {
++disable_clock:
++	clk_disable_unprepare(kbdev->clock);
++put_clock:
+ 	clk_put(kbdev->clock);
+ 	kbdev->clock = NULL;
+-}
+-
+-if (kbdev->bus_clk) {
+-	clk_put(kbdev->bus_clk);
+-	kbdev->bus_clk = NULL;
+-}
+-
+-if (kbdev->mali_rst) {
+-	reset_control_put(kbdev->mali_rst);
+-	kbdev->mali_rst = NULL;
+-}
+-
+-#ifdef CONFIG_REGULATOR
+-	if (NULL != kbdev->regulator) {
+-		regulator_put(kbdev->regulator);
+-		kbdev->regulator = NULL;
+-	}
+-#endif
+-
++disable_supply:
++	regulator_disable(kbdev->regulator);
++put_supply:
++	regulator_put(kbdev->regulator);
++	kbdev->regulator = NULL;
+ 	return err;
+ }
+ 
+ static void power_control_term(struct kbase_device *kbdev)
+ {
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0)) || \
+-		defined(LSK_OPPV2_BACKPORT)
+-	dev_pm_opp_of_remove_table(kbdev->dev);
+-#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0))
+-	of_free_opp_table(kbdev->dev);
+-#endif
+-
++	/* Called only after backend jobs, interrupts and work are quiesced. */
+ 	if (kbdev->clock) {
+ 		clk_disable_unprepare(kbdev->clock);
+ 		clk_put(kbdev->clock);
+ 		kbdev->clock = NULL;
+ 	}
+-
+-	if (kbdev->bus_clk) {
+-		clk_disable_unprepare(kbdev->bus_clk);
+-		clk_put(kbdev->bus_clk);
+-		kbdev->bus_clk = NULL;
+-	}
+-
+-	if (kbdev->mali_rst) {
+-		reset_control_assert(kbdev->mali_rst);
+-		reset_control_put(kbdev->mali_rst);
+-		kbdev->mali_rst = NULL;
+-	}
+-
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 12, 0)) && defined(CONFIG_OF) \
+-			&& defined(CONFIG_REGULATOR)
+ 	if (kbdev->regulator) {
+ 		regulator_disable(kbdev->regulator);
+ 		regulator_put(kbdev->regulator);
+ 		kbdev->regulator = NULL;
+ 	}
+-#endif /* LINUX_VERSION_CODE >= 3, 12, 0 */
+ }
+ 
+ #ifdef MALI_KBASE_BUILD
+@@ -4379,13 +4279,13 @@ static const struct attribute_group kbase_attr_group = {
  	.attrs = kbase_attrs,
  };
  
@@ -168,7 +393,7 @@ index 58e7335..e42ab05 100644
  
  	kfree(kbdev->gpu_props.prop_buffer);
  
-@@ -4534,7 +4514,7 @@ static int kbase_platform_device_remove(struct platform_device *pdev)
+@@ -4534,7 +4434,7 @@ static int kbase_platform_device_remove(struct platform_device *pdev)
  
  	kbase_device_free(kbdev);
  
@@ -177,7 +402,52 @@ index 58e7335..e42ab05 100644
  }
  
  
-@@ -5054,7 +5034,7 @@ module_exit(kbase_driver_exit);
+@@ -4620,11 +4520,8 @@ static int kbase_platform_device_probe(struct platform_device *pdev)
+ 	 * this will be overridden by the highest operating point found
+ 	 */
+ 	core_props = &(kbdev->gpu_props.props.core_props);
+-#ifdef GPU_FREQ_KHZ_MAX
+-	core_props->gpu_freq_khz_max = GPU_FREQ_KHZ_MAX;
+-#else
+-	core_props->gpu_freq_khz_max = DEFAULT_GPU_FREQ_KHZ_MAX;
+-#endif
++	core_props->gpu_freq_khz_max = clk_get_rate(kbdev->clock) / 1000;
++	core_props->gpu_freq_khz_min = core_props->gpu_freq_khz_max;
+ 
+ 	err = kbase_device_init(kbdev);
+ 	if (err) {
+@@ -4843,19 +4740,8 @@ static int kbase_platform_device_probe(struct platform_device *pdev)
+  */
+ static int kbase_device_suspend(struct device *dev)
+ {
+-	struct kbase_device *kbdev = to_kbase_device(dev);
+-
+-	if (!kbdev)
+-		return -ENODEV;
+-
+-#if defined(CONFIG_MALI_DEVFREQ) && \
+-		(LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
+-	if (kbdev->inited_subsys & inited_devfreq)
+-		devfreq_suspend_device(kbdev->devfreq);
+-#endif
+-
+-	kbase_pm_suspend(kbdev);
+-	return 0;
++	/* No external clock/domain save/restore qualification yet. */
++	return -EBUSY;
+ }
+ 
+ /**
+@@ -4982,6 +4868,8 @@ static int kbase_device_runtime_idle(struct device *dev)
+  */
+ static const struct dev_pm_ops kbase_pm_ops = {
+ 	.suspend = kbase_device_suspend,
++	.freeze = kbase_device_suspend,
++	.poweroff = kbase_device_suspend,
+ 	.resume = kbase_device_resume,
+ #ifdef KBASE_PM_RUNTIME
+ 	.runtime_suspend = kbase_device_runtime_suspend,
+@@ -5054,7 +4942,7 @@ module_exit(kbase_driver_exit);
  
  MODULE_LICENSE("GPL");
  #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0))
@@ -433,7 +703,7 @@ index c005357..85a9bc8 100644
  		katom = list_entry(entry, struct kbase_jd_atom, queue);
  		kbase_cancel_soft_job(katom);
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c
-index 04015e1..26314b0 100644
+index 04015e1..4c5caad 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c
 @@ -3372,44 +3372,18 @@ static int kbase_jd_user_buf_map(struct kbase_context *kctx,
@@ -478,7 +748,8 @@ index 04015e1..26314b0 100644
 +		pages, NULL);
  
  	if (pinned_pages <= 0)
- 		return pinned_pages;
+-		return pinned_pages;
++		return pinned_pages < 0 ? pinned_pages : -EFAULT;
  
  	if (pinned_pages != alloc->imported.user_buf.nr_pages) {
  		for (i = 0; i < pinned_pages; i++)
@@ -913,6 +1184,30 @@ index 3e020e1..8aeb100 100644
  	INIT_WORK(&vctx->dump_work, kbasep_vinstr_dump_worker);
  
  	*out_vctx = vctx;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/Kbuild b/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/Kbuild
+index ce637fb..f41c155 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/Kbuild
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/Kbuild
+@@ -20,5 +20,4 @@
+ #
+ 
+ mali_kbase-y += \
+-	$(MALI_PLATFORM_DIR)/mali_kbase_config_devicetree.o \
+-	$(MALI_PLATFORM_DIR)/mali_kbase_runtime_pm.o
++	$(MALI_PLATFORM_DIR)/mali_kbase_config_devicetree.o
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/mali_kbase_config_platform.h b/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/mali_kbase_config_platform.h
+index 395ed69..2874cc0 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/mali_kbase_config_platform.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/mali_kbase_config_platform.h
+@@ -54,7 +54,7 @@
+  * Attached value: pointer to @ref kbase_pm_callback_conf
+  * Default value: See @ref kbase_pm_callback_conf
+  */
+-#define POWER_MANAGEMENT_CALLBACKS (&pm_callbacks)
++#define POWER_MANAGEMENT_CALLBACKS (NULL)
+ 
+ /**
+  * Platform specific configuration functions
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c b/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
 index 3aab51a..882b1d2 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
