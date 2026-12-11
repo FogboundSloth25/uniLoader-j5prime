@@ -7,6 +7,7 @@ on:
       - "experiments/on5xelte-service/mali32-probe.c"
       - "scripts/ci/on5xelte-mali32-build.py"
       - "scripts/ci/on5xelte-mali32-transport.py"
+      - "scripts/ci/on5xelte-mali32-worker.py"
       - ".github/workflows/on5xelte-mali32.yml"
 permissions:
   contents: read
@@ -21,6 +22,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'
       - name: Build ARM32 Bionic probe without proprietary files
         run: python3 scripts/ci/on5xelte-mali32-build.py --ndk "$ANDROID_HOME/ndk/27.2.12479018"
+      - name: Install render worker build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends meson ninja-build pkg-config python3-mako
+      - name: Build ARM32 Android-native render worker
+        run: python3 scripts/ci/on5xelte-mali32-worker.py --ndk "$ANDROID_HOME/ndk/27.2.12479018"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: on5xelte-mali32-probe-${{ github.sha }}
