@@ -90,6 +90,28 @@ index 6b9b686..52d2bce 100644
  
  	hrtimer_start(&kbdev->pm.backend.metrics.timer,
  			HR_TIMER_DELAY_MSEC(kbdev->pm.dvfs_period),
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_base_kernel.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_base_kernel.h
+index fe03883..9caf690 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_base_kernel.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_base_kernel.h
+@@ -56,7 +56,7 @@ typedef struct base_mem_handle {
+ #define BASE_JD_SOFT_EVENT_SET             ((unsigned char)1)
+ #define BASE_JD_SOFT_EVENT_RESET           ((unsigned char)0)
+ 
+-#define BASE_GPU_NUM_TEXTURE_FEATURES_REGISTERS 3
++#define BASE_GPU_NUM_TEXTURE_FEATURES_REGISTERS 4
+ 
+ #define BASE_MAX_COHERENT_GROUPS 16
+ 
+@@ -1373,7 +1373,7 @@ typedef struct base_dump_cpu_gpu_counters {
+  * @{
+  */
+ 
+-#define BASE_GPU_NUM_TEXTURE_FEATURES_REGISTERS 3
++#define BASE_GPU_NUM_TEXTURE_FEATURES_REGISTERS 4
+ 
+ #define BASE_MAX_COHERENT_GROUPS 16
+ 
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
 index 58e7335..bf2224f 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
@@ -671,6 +693,40 @@ index 2a4d6fc..fd02d15 100644
  				     struct kbase_dma_fence_resv_info *info,
  				     bool exclusive);
  
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_gpuprops.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_gpuprops.c
+index e95f6ac..540410e 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_gpuprops.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_gpuprops.c
+@@ -361,6 +361,7 @@ static struct {
+ 	PROP(TEXTURE_FEATURES_0,          core_props.texture_features[0]),
+ 	PROP(TEXTURE_FEATURES_1,          core_props.texture_features[1]),
+ 	PROP(TEXTURE_FEATURES_2,          core_props.texture_features[2]),
++	PROP(TEXTURE_FEATURES_3,          core_props.texture_features[3]),
+ 	PROP(GPU_AVAILABLE_MEMORY_SIZE,   core_props.gpu_available_memory_size),
+ 
+ 	PROP(L2_LOG2_LINE_SIZE,           l2_props.log2_line_size),
+@@ -408,6 +409,7 @@ static struct {
+ 	PROP(RAW_TEXTURE_FEATURES_0,      raw_props.texture_features[0]),
+ 	PROP(RAW_TEXTURE_FEATURES_1,      raw_props.texture_features[1]),
+ 	PROP(RAW_TEXTURE_FEATURES_2,      raw_props.texture_features[2]),
++	PROP(RAW_TEXTURE_FEATURES_3,      raw_props.texture_features[3]),
+ 	PROP(RAW_GPU_ID,                  raw_props.gpu_id),
+ 	PROP(RAW_THREAD_MAX_THREADS,      raw_props.thread_max_threads),
+ 	PROP(RAW_THREAD_MAX_WORKGROUP_SIZE,
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_ioctl.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_ioctl.h
+index e28e2a4..aaa3498 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_ioctl.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_ioctl.h
+@@ -818,6 +818,9 @@ union kbase_ioctl_cs_event_memory_read {
+ #define KBASE_GPUPROP_TEXTURE_FEATURES_0		9
+ #define KBASE_GPUPROP_TEXTURE_FEATURES_1		10
+ #define KBASE_GPUPROP_TEXTURE_FEATURES_2		11
++/* Samsung r22p0 UK11.5: real texture-order register, not a version override. */
++#define KBASE_GPUPROP_TEXTURE_FEATURES_3		80
++#define KBASE_GPUPROP_RAW_TEXTURE_FEATURES_3	81
+ #define KBASE_GPUPROP_GPU_AVAILABLE_MEMORY_SIZE		12
+ 
+ #define KBASE_GPUPROP_L2_LOG2_LINE_SIZE			13
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_jd.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_jd.c
 index c005357..85a9bc8 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_jd.c
@@ -816,6 +872,28 @@ index 04015e1..4c5caad 100644
  	    alloc->imported.umm.sgt, DMA_BIDIRECTIONAL);
  	alloc->imported.umm.sgt = NULL;
  	alloc->nents = 0;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h
+index a873bb1..fe53670 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.h
+@@ -1243,7 +1243,7 @@ void kbase_free_phy_pages_helper_locked(struct kbase_mem_phy_alloc *alloc,
+ 
+ static inline void kbase_set_dma_addr(struct page *p, dma_addr_t dma_addr)
+ {
+-	SetPagePrivate(p);
++	folio_set_private(page_folio(p));
+ 	if (sizeof(dma_addr_t) > sizeof(p->private)) {
+ 		/* on 32-bit ARM with LPAE dma_addr_t becomes larger, but the
+ 		 * private field stays the same. So we have to be clever and
+@@ -1266,7 +1266,7 @@ static inline dma_addr_t kbase_dma_addr(struct page *p)
+ 
+ static inline void kbase_clear_dma_addr(struct page *p)
+ {
+-	ClearPagePrivate(p);
++	folio_clear_private(page_folio(p));
+ }
+ 
+ /**
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c
 index 248fa12..2e14d75 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c
@@ -1184,6 +1262,20 @@ index 3e020e1..8aeb100 100644
  	INIT_WORK(&vctx->dump_work, kbasep_vinstr_dump_worker);
  
  	*out_vctx = vctx;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_midg_regmap.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_midg_regmap.h
+index 58a3efd..b817bc8 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_midg_regmap.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_midg_regmap.h
+@@ -99,6 +99,9 @@
+ #define TEXTURE_FEATURES_1      0x0B4	/* (RO) Support flags for indexed texture formats 32..63 */
+ #define TEXTURE_FEATURES_2      0x0B8	/* (RO) Support flags for indexed texture formats 64..95 */
+ 
++/* OEM Exynos7570 r22p0 reads this fourth word unconditionally. */
++#define TEXTURE_FEATURES_3      0x0BC /* (RO) Texture order support flags */
++
+ #define TEXTURE_FEATURES_REG(n) GPU_CONTROL_REG(TEXTURE_FEATURES_0 + ((n) << 2))
+ 
+ #define JS0_FEATURES            0x0C0	/* (RO) Features of job slot 0 */
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/Kbuild b/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/Kbuild
 index ce637fb..f41c155 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/platform/devicetree/Kbuild
@@ -1209,7 +1301,7 @@ index 395ed69..2874cc0 100644
  /**
   * Platform specific configuration functions
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c b/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
-index 3aab51a..882b1d2 100644
+index 3aab51a..1479c2e 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
 @@ -152,99 +152,25 @@ static bool align_and_check(unsigned long *gap_end, unsigned long gap_start,
@@ -1330,3 +1422,12 @@ index 3aab51a..882b1d2 100644
  	return -ENOMEM;
  }
  
+@@ -259,7 +185,7 @@ unsigned long kbase_get_unmapped_area(struct file *filp,
+ {
+ 	struct kbase_context *kctx = filp->private_data;
+ 	struct mm_struct *mm = current->mm;
+-	struct vm_unmapped_area_info info;
++	struct vm_unmapped_area_info info = {};
+ 	unsigned long align_offset = 0;
+ 	unsigned long align_mask = 0;
+ 	unsigned long high_limit = mm->mmap_base;

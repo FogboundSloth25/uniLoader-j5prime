@@ -42,6 +42,10 @@ def main():
     try:
         checkout(linux, 'https://github.com/torvalds/linux.git', LINUX)
         checkout(source, 'https://github.com/LibreELEC/mali-midgard.git', KBASE)
+        mm_patch = ROOT / 'experiments/on5xelte-service/kbase/mm-export.patch'
+        manifest['mm_export_sha256'] = hashlib.sha256(mm_patch.read_bytes()).hexdigest()
+        run(['git', '-C', linux, 'apply', '--check', mm_patch])
+        run(['git', '-C', linux, 'apply', mm_patch])
         patch = ROOT / 'experiments/on5xelte-service/kbase/linux74.patch'
         manifest['patch_sha256'] = hashlib.sha256(patch.read_bytes()).hexdigest()
         run(['git', '-C', source, 'apply', '--check', '--whitespace=error-all', patch])
@@ -72,7 +76,7 @@ def main():
         run([*make, '-j2', 'modules_prepare'])
         # Link only the relocatable driver object. No modpost without a genuine
         # kernel Module.symvers; no fake empty symbol/version files.
-        run([*make, '-j2', 'M=' + str(driver), 'mali_kbase.o'])
+        run([*make, '-k', '-j2', 'M=' + str(driver), 'mali_kbase.o'])
         obj = driver / 'mali_kbase.o'
         run(['aarch64-linux-gnu-readelf', '-h', obj])
         (out / 'undefined-symbols.txt').write_text(subprocess.check_output(
