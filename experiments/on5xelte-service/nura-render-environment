@@ -2,6 +2,18 @@
 # Sourced after greetd sanitizes the session environment, in both wrappers.
 # GTK4 in Nura requires GLES3; Mali-T720 provides GLES2. Cairo stays explicit.
 export GSK_RENDERER=cairo
-export WLR_RENDERER=pixman
-export WLR_RENDERER_ALLOW_SOFTWARE=1
-export LIBGL_ALWAYS_SOFTWARE=1
+export G_MESSAGES_DEBUG="${G_MESSAGES_DEBUG:+$G_MESSAGES_DEBUG }phoc-server"
+unset LIBGL_ALWAYS_SOFTWARE WLR_RENDERER_ALLOW_SOFTWARE WLR_RENDERER_FORCE_SOFTWARE
+unset WLR_RENDER_DRM_DEVICE MESA_LOADER_DRIVER_OVERRIDE
+export WLR_RENDERER=gles2
+# Never infer the GPU node number: simpledrm remains the scanout device.
+for nura_render in /sys/class/drm/renderD*; do
+    [ -e "$nura_render/device/driver" ] || continue
+    [ "$(basename "$(readlink -f "$nura_render/device/driver")")" = panfrost ] || continue
+    export WLR_RENDER_DRM_DEVICE="/dev/dri/$(basename "$nura_render")"
+    break
+done
+if [ -z "${WLR_RENDER_DRM_DEVICE:-}" ]; then
+    echo 'Nura: Panfrost render node unavailable; refusing software compositor fallback' >&2
+    exit 1
+fi

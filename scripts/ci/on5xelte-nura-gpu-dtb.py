@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Add exact on5xelte GPU dependencies; keep power/clock/GPU disabled."""
+"""Add exact on5xelte GPU dependencies, with a mandatory thermal probe gate."""
 from pathlib import Path
 import argparse
 import json
@@ -54,8 +54,9 @@ def stage(dtb):
     put(gpu, 'power-domains', [format(phandle + 1, 'x')])
     put(gpu, 'mali-supply', [format(phandle, 'x')])
     for node in [domain, clock, gpu]:
-        put(node, 'status', ['disabled'], 's')
-    return {'nodes': [rail, domain, clock, gpu], 'GPU_activation': False,
+        put(node, 'status', ['okay'], 's')
+    return {'nodes': [rail, domain, clock, gpu], 'GPU_activation': 'guarded candidate, hardware qualification pending',
+            'thermal_guard': 'on5xelte-g3d-tmu must provide a valid temperature below 76000mC before domain probe',
             'OPPs': False, 'dma_coherent': False, 'shared_rail': 'read-only real PMIC provider'}
 
 if __name__ == '__main__':

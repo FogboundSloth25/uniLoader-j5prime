@@ -4,9 +4,11 @@
 from pathlib import Path
 import json
 import os
+import pwd
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import time
 
@@ -86,19 +88,126 @@ def prepare(identity, defaults_root=Path('/etc'), initial_home=Path('/home'), in
         shutil.rmtree(previous)
 
 def graphical_ready():
-    names = set()
+    return bool(graphical_diagnostics()['ready'])
+
+def graphical_diagnostics():
+    """Observe current Phoc shell-state, greeter and hardware-context evidence.
+
+    Phosh D-Bus APIs are supplemental: Phrog is a separate greeter. A current
+    compositor's shell-state UP event establishes that its startup shield
+    was lowered; processes and Wayland sockets alone do not.
+    """
+    processes = {}
     for path in Path('/proc').glob('[0-9]*/comm'):
         try:
-            names.add(path.read_text().strip())
-        except OSError:
+            name = path.read_text().strip()
+            if name in {'phoc', 'phosh', 'phrog'}:
+                processes.setdefault(name, []).append(int(path.parent.name))
+        except (OSError, ValueError):
             pass
+
     sockets = []
-    for path in Path('/run/user').glob('*/wayland-*'):
+    sessions = {}
+    for runtime in sorted(Path('/run/user').glob('[0-9]*')):
+        uid = runtime.name
+        user = None
         try:
-            sockets.append(stat.S_ISSOCK(path.stat().st_mode))
-        except OSError:
+            user = pwd.getpwuid(int(uid)).pw_name
+        except (KeyError, ValueError):
             pass
-    return 'phoc' in names and bool(names & {'phosh', 'phrog'}) and any(sockets) and any(Path('/dev/dri').glob('card*'))
+        wayland = []
+        for path in runtime.glob('wayland-*'):
+            try:
+                if stat.S_ISSOCK(path.stat().st_mode):
+                    wayland.append(path.name)
+                    sockets.append({'uid': int(uid), 'user': user, 'name': path.name})
+            except OSError:
+                pass
+        if user and (runtime / 'bus').is_socket():
+            sessions[uid] = {'uid': int(uid), 'user': user, 'runtime': str(runtime),
+                             'wayland_sockets': wayland,
+                             'screen_saver': {'owner': False, 'call_ok': False, 'inactive': False},
+                             'phosh_debug': {'owner': False}}
+            session = sessions[uid]
+            env = ['runuser', '-u', user, '--', 'env', 'XDG_RUNTIME_DIR=' + str(runtime),
+                   'DBUS_SESSION_BUS_ADDRESS=unix:path=' + str(runtime / 'bus')]
+
+            def dbus(args):
+                try:
+                    result = subprocess.run([*env, 'gdbus', 'call', '--session', *args],
+                                            capture_output=True, text=True, timeout=3)
+                    return {'ok': result.returncode == 0,
+                            'response': (result.stdout + result.stderr)[-512:]}
+                except (OSError, subprocess.SubprocessError) as error:
+                    return {'ok': False, 'response': str(error)[:250]}
+
+            ss_owner = dbus(['--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus',
+                             '--method', 'org.freedesktop.DBus.NameHasOwner', 'org.gnome.ScreenSaver'])
+            session['screen_saver']['owner'] = ss_owner['ok'] and '(true,)' in ss_owner['response']
+            if session['screen_saver']['owner']:
+                active = dbus(['--dest', 'org.gnome.ScreenSaver', '--object-path', '/org/gnome/ScreenSaver',
+                               '--method', 'org.gnome.ScreenSaver.GetActive'])
+                session['screen_saver']['call_ok'] = active['ok'] and ('(true,)' in active['response'] or '(false,)' in active['response'])
+                session['screen_saver']['inactive'] = active['ok'] and '(false,)' in active['response']
+                session['screen_saver']['response'] = active['response']
+
+            phosh_owner = dbus(['--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus',
+                                '--method', 'org.freedesktop.DBus.NameHasOwner',
+                                'mobi.phosh.Shell.DebugControl'])
+            session['phosh_debug']['owner'] = phosh_owner['ok'] and '(true,)' in phosh_owner['response']
+
+    drm_cards = sorted(p.name for p in Path('/dev/dri').glob('card[0-9]*')) if Path('/dev/dri').exists() else []
+    # A NameOwner for DebugControl is acquired at the end of Phosh's shell
+    # setup, just before Phosh sends Phoc the UP state that lowers its shield.
+    shell_up = any(s['phosh_debug']['owner'] and s['screen_saver']['call_ok']
+                   and s['screen_saver']['inactive']
+                   for s in sessions.values())
+    # Phrog is a separate greeter process and need not export Phosh's D-Bus
+    # APIs. Observe the exact current compositor's Wayland shell-state event.
+    compositor_states = {}
+    gpu_contexts = []
+    for pid in processes.get('phoc', []):
+        try:
+            result = subprocess.run(['journalctl', '-b', '_PID=' + str(pid), '-o', 'cat',
+                                     '-g', 'Shell state changed:', '-n', '1', '--no-pager'],
+                                    capture_output=True, text=True, timeout=3)
+            events = re.findall(r'Shell state changed: ([0-9]+)', result.stdout)
+            compositor_states[str(pid)] = int(events[-1]) if events else None
+            for fd in (Path('/proc') / str(pid) / 'fd').iterdir():
+                target = fd.resolve()
+                if target.parent != Path('/dev/dri') or not target.name.startswith('renderD'):
+                    continue
+                driver = Path('/sys/class/drm') / target.name / 'device/driver'
+                if driver.resolve().name == 'panfrost':
+                    gpu_contexts.append({'pid': pid, 'node': str(target), 'driver': 'panfrost'})
+        except (OSError, subprocess.SubprocessError):
+            pass
+    compositor_up = any(value == 1 for value in compositor_states.values())
+    ready = bool(processes.get('phoc') and (processes.get('phosh') or processes.get('phrog'))
+                 and sockets and drm_cards and compositor_up)
+    render_allowed = {'WLR_RENDERER', 'WLR_RENDERER_ALLOW_SOFTWARE', 'WLR_RENDER_DRM_DEVICE',
+                      'WLR_DRM_DEVICES', 'LIBGL_ALWAYS_SOFTWARE', 'MESA_LOADER_DRIVER_OVERRIDE',
+                      'GSK_RENDERER', 'GDK_BACKEND', 'GBM_BACKEND'}
+    render_processes = []
+    for name, pids in processes.items():
+        for pid in pids:
+            values = {}
+            try:
+                for item in (Path('/proc') / str(pid) / 'environ').read_bytes().split(b'\0'):
+                    key, sep, value = item.partition(b'=')
+                    decoded = key.decode(errors='replace')
+                    if sep and decoded in render_allowed:
+                        values[decoded] = value[:512].decode(errors='replace')
+            except OSError:
+                pass
+            render_processes.append({'name': name, 'pid': pid, 'environment': values})
+    return {'ready': ready, 'processes': processes, 'wayland_sockets': sockets,
+            'drm_cards': drm_cards, 'sessions': sessions, 'render_processes': render_processes,
+            'compositor_shell_states': compositor_states, 'panfrost_contexts': gpu_contexts,
+            'phosh_dbus_ready': shell_up,
+            'wall_time': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+            'kernel': os.uname().release, 'uptime': Path('/proc/uptime').read_text().strip(),
+            'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip()}
 
 def cleanup_old(identity):
     keep = {identity}
@@ -127,7 +236,7 @@ def success():
     pending = json.loads(marker.read_text())
     if pending != {'id': identity, 'pending': True}:
         raise ValueError('Boot attempt identity mismatch')
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + 180
     while not graphical_ready():
         if time.monotonic() >= deadline:
             raise ValueError('Phosh compositor/greeter did not become ready; boot remains unconfirmed')

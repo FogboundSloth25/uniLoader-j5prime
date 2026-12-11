@@ -1,0 +1,293 @@
+diff --git a/drivers/thermal/samsung/exynos_tmu.c b/drivers/thermal/samsung/exynos_tmu.c
+index 0f9e1cb..387f672 100644
+--- a/drivers/thermal/samsung/exynos_tmu.c
++++ b/drivers/thermal/samsung/exynos_tmu.c
+@@ -11,7 +11,12 @@
+  *  Amit Daniel Kachhap <amit.kachhap@linaro.org>
+  */
+ 
++#include <linux/bits.h>
+ #include <linux/clk.h>
++#include <linux/slab.h>
++#include <linux/delay.h>
++#include <linux/reboot.h>
++#include <linux/workqueue.h>
+ #include <linux/io.h>
+ #include <linux/interrupt.h>
+ #include <linux/module.h>
+@@ -116,6 +121,220 @@
+ #define EXYNOS7_EMUL_DATA_SHIFT			7
+ #define EXYNOS7_EMUL_DATA_MASK			0x1ff
+ 
++/* Exynos7570 TEM1455X: one shared CPU/G3D sensor block. */
++#define EXYNOS7570_TMU_BASE		0x10130000
++#define EXYNOS7570_TMU_SIZE		0x200
++#define EXYNOS7570_TMU_CONTROL		0x20
++#define EXYNOS7570_TMU_CONTROL1	0x24
++#define EXYNOS7570_TMU_STATUS		0x28
++#define EXYNOS7570_TMU_CURRENT		0x40
++#define EXYNOS7570_TMU_INTEN		0x110
++#define EXYNOS7570_TMU_TRIMINFO	0x00
++#define EXYNOS7570_TMU_TRIMINFO1	0x04
++#define EXYNOS7570_TMU_CORE_EN	BIT(0)
++#define EXYNOS7570_TMU_READY		BIT(0)
++#define EXYNOS7570_TMU_VALID		BIT(12)
++#define EXYNOS7570_TMU_TRIM_85_SHIFT	9
++#define EXYNOS7570_TMU_CAL_SEL	BIT(23)
++#define EXYNOS7570_TMU_PTAT_SHIFT	18
++#define EXYNOS7570_TMU_PTAT_MASK	GENMASK(20, 18)
++#define EXYNOS7570_TMU_BUF_SHIFT	18
++#define EXYNOS7570_TMU_BUF_MASK	GENMASK(21, 18)
++#define EXYNOS7570_TMU_MUX_SHIFT	20
++#define EXYNOS7570_TMU_MUX_MASK	(BIT(0) | BIT(2))
++#define EXYNOS7570_TMU_PTAT_CTRL_SHIFT 20
++#define EXYNOS7570_TMU_PTAT_CTRL_MASK GENMASK(22, 20)
++#define EXYNOS7570_TMU_BUF_CTRL_SHIFT	12
++#define EXYNOS7570_TMU_BUF_CTRL_MASK	GENMASK(15, 12)
++#define EXYNOS7570_TRIP_MC		76000
++#define EXYNOS7570_POLL_MS		250
++
++struct exynos7570_tmu {
++	struct device *dev;
++	void __iomem *base;
++	struct mutex lock;
++	struct thermal_zone_device *tzd;
++	struct delayed_work guard_work;
++	u16 trim25, trim85;
++	u8 ptat, buffer;
++	bool two_point;
++};
++
++static int exynos7570_read_temp(struct exynos7570_tmu *tmu, int *temp_mc)
++{
++	u32 status, code, ctrl, trim;
++	int temp;
++
++	mutex_lock(&tmu->lock);
++	status = readl(tmu->base + EXYNOS7570_TMU_STATUS);
++	ctrl = readl(tmu->base + EXYNOS7570_TMU_CONTROL);
++	/* OEM runtime GPU sampling requires VALID; READY is an init handshake. */
++	if (!(ctrl & EXYNOS7570_TMU_CORE_EN) ||
++	    !(status & EXYNOS7570_TMU_VALID)) {
++		mutex_unlock(&tmu->lock);
++		return -ENODATA;
++	}
++	trim = readl(tmu->base + EXYNOS7570_TMU_TRIMINFO);
++	if (!tmu->trim25 || ((trim & EXYNOS7570_TMU_CAL_SEL) &&
++	    tmu->trim85 <= tmu->trim25)) {
++		mutex_unlock(&tmu->lock);
++		return -EINVAL;
++	}
++	code = readl(tmu->base + EXYNOS7570_TMU_CURRENT) & GENMASK(8, 0);
++	if (tmu->two_point)
++		temp = ((int)code - tmu->trim25) * 60000 /
++		       (tmu->trim85 - tmu->trim25) + 25000;
++	else {
++		temp = (int)code - tmu->trim25 + 25;
++		if (!tmu->ptat)
++			temp += temp / 8;
++		temp *= 1000;
++	}
++	if (!(readl(tmu->base + EXYNOS7570_TMU_STATUS) & EXYNOS7570_TMU_VALID) ||
++	    !(readl(tmu->base + EXYNOS7570_TMU_CONTROL) & EXYNOS7570_TMU_CORE_EN)) {
++		mutex_unlock(&tmu->lock);
++		return -EAGAIN;
++	}
++	if (temp < -40000 || temp > 150000) {
++		mutex_unlock(&tmu->lock);
++		return -ERANGE;
++	}
++	*temp_mc = temp;
++	mutex_unlock(&tmu->lock);
++	return 0;
++}
++
++static int exynos7570_get_temp(struct thermal_zone_device *tz, int *temp)
++{
++	struct exynos7570_tmu *tmu = thermal_zone_device_priv(tz);
++
++	return exynos7570_read_temp(tmu, temp);
++}
++
++static const struct thermal_zone_device_ops exynos7570_thermal_ops = {
++	.get_temp = exynos7570_get_temp,
++};
++
++static void exynos7570_guard_work(struct work_struct *work)
++{
++	struct exynos7570_tmu *tmu = container_of(to_delayed_work(work),
++						  struct exynos7570_tmu, guard_work);
++	int temp, ret;
++
++	ret = exynos7570_read_temp(tmu, &temp);
++	if (ret) {
++		dev_emerg(tmu->dev, "7570 TMU read lost (%d); triggering hardware protection\n", ret);
++		hw_protection_trigger("Exynos7570 TMU invalid", 500);
++		return;
++	}
++	thermal_zone_device_update(tmu->tzd, THERMAL_EVENT_TEMP_SAMPLE);
++	if (temp >= EXYNOS7570_TRIP_MC) {
++		dev_emerg(tmu->dev, "7570 TMU reached stock first active trip (%d mC)\n", temp);
++		hw_protection_trigger("Exynos7570 thermal limit", 500);
++		return;
++	}
++	schedule_delayed_work(&tmu->guard_work, msecs_to_jiffies(EXYNOS7570_POLL_MS));
++}
++
++static int exynos7570_tmu_probe(struct platform_device *pdev)
++{
++	struct exynos7570_tmu *tmu;
++	struct resource *res;
++	struct thermal_trip trip = {
++		.temperature = EXYNOS7570_TRIP_MC,
++		.hysteresis = 0,
++		.type = THERMAL_TRIP_CRITICAL,
++	};
++	u32 trim, trim1, ctrl, ctrl1, status, ptat, buffer, value;
++	int i, ret, temp;
++
++	if (!of_machine_is_compatible("samsung,on5xelte") ||
++	    !of_machine_is_compatible("samsung,exynos7570"))
++		return -ENODEV;
++	tmu = devm_kzalloc(&pdev->dev, sizeof(*tmu), GFP_KERNEL);
++	if (!tmu)
++		return -ENOMEM;
++	tmu->dev = &pdev->dev;
++	mutex_init(&tmu->lock);
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res || res->start != EXYNOS7570_TMU_BASE ||
++	    resource_size(res) < EXYNOS7570_TMU_SIZE)
++		return dev_err_probe(&pdev->dev, -EINVAL, "unexpected shared TMU resource\n");
++	tmu->base = devm_ioremap_resource(&pdev->dev, res);
++	if (IS_ERR(tmu->base))
++		return PTR_ERR(tmu->base);
++
++	/* Private OTP: retain only decoded trim fields in driver memory. */
++	trim = readl(tmu->base + EXYNOS7570_TMU_TRIMINFO);
++	trim1 = readl(tmu->base + EXYNOS7570_TMU_TRIMINFO1);
++	tmu->trim25 = trim & GENMASK(8, 0);
++	tmu->trim85 = (trim >> EXYNOS7570_TMU_TRIM_85_SHIFT) & GENMASK(8, 0);
++	tmu->two_point = !!(trim & EXYNOS7570_TMU_CAL_SEL);
++	tmu->ptat = (trim & EXYNOS7570_TMU_PTAT_MASK) >> EXYNOS7570_TMU_PTAT_SHIFT;
++	if (!tmu->ptat)
++		tmu->ptat = 1; /* board DT default_ptat_cont=1 */
++	tmu->buffer = (trim1 & EXYNOS7570_TMU_BUF_MASK) >> EXYNOS7570_TMU_BUF_SHIFT;
++	if (!tmu->trim25 || (tmu->two_point && tmu->trim85 <= tmu->trim25))
++		return dev_err_probe(&pdev->dev, -EINVAL, "invalid private TEM1455X trim\n");
++
++	/* Change only TEM1455X mux/analog setup; leave trips and IRQ enables intact. */
++	ctrl1 = readl(tmu->base + EXYNOS7570_TMU_CONTROL1);
++	ctrl1 &= ~(EXYNOS7570_TMU_PTAT_CTRL_MASK | EXYNOS7570_TMU_BUF_CTRL_MASK);
++	ctrl1 |= tmu->ptat << EXYNOS7570_TMU_PTAT_CTRL_SHIFT;
++	ctrl1 |= tmu->buffer << EXYNOS7570_TMU_BUF_CTRL_SHIFT;
++	writel(ctrl1, tmu->base + EXYNOS7570_TMU_CONTROL1);
++	value = readl(tmu->base + EXYNOS7570_TMU_CONTROL1);
++	if ((value & (EXYNOS7570_TMU_PTAT_CTRL_MASK |
++		      EXYNOS7570_TMU_BUF_CTRL_MASK)) !=
++	    ((tmu->ptat << EXYNOS7570_TMU_PTAT_CTRL_SHIFT) |
++	     (tmu->buffer << EXYNOS7570_TMU_BUF_CTRL_SHIFT)))
++		return dev_err_probe(&pdev->dev, -EIO,
++				     "TEM1455X analog setup readback failed\n");
++	ctrl = readl(tmu->base + EXYNOS7570_TMU_CONTROL);
++	ctrl &= ~(EXYNOS7570_TMU_MUX_MASK << EXYNOS7570_TMU_MUX_SHIFT);
++	ctrl |= EXYNOS7570_TMU_CORE_EN;
++	writel(ctrl, tmu->base + EXYNOS7570_TMU_CONTROL);
++	value = readl(tmu->base + EXYNOS7570_TMU_CONTROL);
++	if ((value & (EXYNOS7570_TMU_MUX_MASK << EXYNOS7570_TMU_MUX_SHIFT)) ||
++	    !(value & EXYNOS7570_TMU_CORE_EN))
++		return dev_err_probe(&pdev->dev, -EIO,
++				     "TEM1455X mux/core readback failed\n");
++	for (i = 0; i < 100; i++) {
++		status = readl(tmu->base + EXYNOS7570_TMU_STATUS);
++		if ((status & (EXYNOS7570_TMU_READY | EXYNOS7570_TMU_VALID)) ==
++		    (EXYNOS7570_TMU_READY | EXYNOS7570_TMU_VALID))
++			break;
++		udelay(10);
++	}
++	if (i == 100)
++		return dev_err_probe(&pdev->dev, -ETIMEDOUT,
++				     "TEM1455X did not become ready/valid\n");
++	ret = exynos7570_read_temp(tmu, &temp);
++	if (ret)
++		return dev_err_probe(&pdev->dev, ret, "initial temperature unavailable\n");
++
++	/* Stock first active threshold is 76C; absent a cooling driver, fail safe. */
++	tmu->tzd = thermal_zone_device_register_with_trips("on5xelte-g3d-tmu",
++				&trip, 1, tmu, &exynos7570_thermal_ops, NULL, 0,
++				EXYNOS7570_POLL_MS);
++	if (IS_ERR(tmu->tzd))
++		return dev_err_probe(&pdev->dev, PTR_ERR(tmu->tzd),
++				     "cannot register guarded thermal zone\n");
++	platform_set_drvdata(pdev, tmu);
++	INIT_DELAYED_WORK(&tmu->guard_work, exynos7570_guard_work);
++	schedule_delayed_work(&tmu->guard_work, 0);
++	dev_info(&pdev->dev, "7570 TEM1455X calibrated; trips/INTEN preserved; 76C fail-safe guard active\n");
++	return 0;
++}
++
++static void exynos7570_tmu_remove(struct platform_device *pdev)
++{
++	struct exynos7570_tmu *tmu = platform_get_drvdata(pdev);
++
++	cancel_delayed_work_sync(&tmu->guard_work);
++	thermal_zone_device_unregister(tmu->tzd);
++}
++
+ #define EXYNOS_FIRST_POINT_TRIM			25
+ #define EXYNOS_SECOND_POINT_TRIM		85
+ 
+@@ -806,6 +1025,7 @@ static void exynos4210_tmu_clear_irqs(struct exynos_tmu_data *data)
+ }
+ 
+ static const struct of_device_id exynos_tmu_match[] = {
++	{ .compatible = "samsung,exynos7570-tmu" },
+ 	{
+ 		.compatible = "samsung,exynos3250-tmu",
+ 		.data = (const void *)SOC_ARCH_EXYNOS3250,
+@@ -1005,6 +1225,8 @@ static const struct thermal_zone_device_ops exynos_sensor_ops = {
+ static int exynos_tmu_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
++	if (of_device_is_compatible(dev->of_node, "samsung,exynos7570-tmu"))
++		return exynos7570_tmu_probe(pdev);
+ 	struct exynos_tmu_data *data;
+ 	int ret;
+ 
+@@ -1120,7 +1342,12 @@ err_clk_sec:
+ 
+ static void exynos_tmu_remove(struct platform_device *pdev)
+ {
+-	struct exynos_tmu_data *data = platform_get_drvdata(pdev);
++	struct exynos_tmu_data *data;
++	if (of_device_is_compatible(pdev->dev.of_node, "samsung,exynos7570-tmu")) {
++		exynos7570_tmu_remove(pdev);
++		return;
++	}
++	data = platform_get_drvdata(pdev);
+ 
+ 	exynos_tmu_control(pdev, false);
+ 
+@@ -1133,6 +1360,11 @@ static void exynos_tmu_remove(struct platform_device *pdev)
+ #ifdef CONFIG_PM_SLEEP
+ static int exynos_tmu_suspend(struct device *dev)
+ {
++	if (of_device_is_compatible(dev->of_node, "samsung,exynos7570-tmu")) {
++		struct exynos7570_tmu *tmu = dev_get_drvdata(dev);
++		cancel_delayed_work_sync(&tmu->guard_work);
++		return 0;
++	}
+ 	exynos_tmu_control(to_platform_device(dev), false);
+ 
+ 	return 0;
+@@ -1141,6 +1373,11 @@ static int exynos_tmu_suspend(struct device *dev)
+ static int exynos_tmu_resume(struct device *dev)
+ {
+ 	struct platform_device *pdev = to_platform_device(dev);
++	if (of_device_is_compatible(dev->of_node, "samsung,exynos7570-tmu")) {
++		struct exynos7570_tmu *tmu = dev_get_drvdata(dev);
++		schedule_delayed_work(&tmu->guard_work, 0);
++		return 0;
++	}
+ 
+ 	exynos_tmu_initialize(pdev);
+ 	exynos_tmu_control(pdev, true);

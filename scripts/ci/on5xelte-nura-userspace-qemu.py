@@ -35,11 +35,27 @@ def main():
     reporter = '''#!/bin/sh
 exec >/dev/ttyAMA0 2>&1
 echo NURA_SYSTEMD_REPORTER_READY
+diagnostics() {
+    python3 - <<'PYDIAG'
+import json, runpy
+state = runpy.run_path('/usr/libexec/validloader-state')
+print(json.dumps(state['graphical_diagnostics'](), sort_keys=True))
+PYDIAG
+}
 for n in $(seq 1 240); do
     if [ -s /.validloader-data/nura/state/boot-success.json ]; then
         cat /.validloader-data/nura/state/boot-success.json
-        echo NURA_FULL_UI_READY
         sleep 30
+        diag="$(diagnostics)"
+        printf 'NURA_GRAPHICS_DIAGNOSTICS %s\n' "$diag"
+        if ! printf '%s' "$diag" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ready"]; assert d["processes"].get("phoc"); assert d["processes"].get("phosh") or d["processes"].get("phrog"); assert d["drm_cards"]; assert d["wayland_sockets"]; assert 1 in d["compositor_shell_states"].values()'; then
+            echo NURA_FULL_UI_FAILED
+            journalctl -b -t phrog -t phoc -n 150 --no-pager
+            journalctl -b _UID=109 -n 250 --no-pager
+            ps -eo pid,comm,args
+            while :; do sleep 60; done
+        fi
+        echo NURA_FULL_UI_READY
         journalctl -b -t phrog -t phoc -n 100 --no-pager
         journalctl -b _UID=109 -n 250 --no-pager
         ps -eo pid,comm,args
@@ -54,6 +70,8 @@ for n in $(seq 1 240); do
         while :; do sleep 60; done
     fi
     if [ "$((n % 5))" = 0 ]; then
+        diag="$(diagnostics)"
+        printf 'NURA_GRAPHICS_DIAGNOSTICS %s\n' "$diag"
         systemctl --no-pager --failed
         journalctl -b -u greetd.service -u nura-boot-success.service -u user@109.service -n 70 --no-pager
         journalctl -b -t phrog -t phoc -n 100 --no-pager
@@ -77,6 +95,9 @@ while :; do sleep 60; done
             # Explicit fixture changes: serial observer, no physical input/USB,
             # and suppress only the failure reboot so its evidence can be read.
             files = {
+                # QEMU virt has no Mali-T720 model. This substitution validates
+                # userspace only and must never be written back to the payload.
+                'usr/libexec/nura-render-environment': 'export G_MESSAGES_DEBUG=phoc-server\nexport GSK_RENDERER=cairo\nexport WLR_RENDERER=pixman\nexport WLR_RENDERER_ALLOW_SOFTWARE=1\nexport LIBGL_ALWAYS_SOFTWARE=1\n',
                 'usr/libexec/nura-ci-report': reporter,
                 'etc/systemd/system/nura-ci-report.service': '[Unit]\nAfter=basic.target\n[Service]\nExecStart=/usr/libexec/nura-ci-report\n',
                 'etc/systemd/system/nura-boot-failure.service.d/ci.conf': '[Service]\nExecStart=\nExecStart=/bin/true\n',
@@ -160,9 +181,9 @@ while :; do sleep 60; done
     (out / 'result.json').write_text(json.dumps({'result': 'PASS', 'kernel': 'actual target Nura Image',
         'rootfs': 'actual generated Nura edge ext4 image with fixture-only serial observer',
         'init': 'production nura-init with explicit virtio geometry substitution',
-        'graphical_success': 'production acknowledgement requires phoc and phrog/phosh, Wayland socket and DRM card',
+        'graphical_success': 'Current Phoc shell-state UP, Phrog or Phosh process, Wayland socket and DRM card; CI rechecks after 30 seconds',
         'framebuffer': 'actual simpledrm scanout RAM captured after 30 seconds with the graphical session still alive; non-background area exceeds 1%', 'CPU': 'Cortex-A53, four CPUs',
-        'hardware': 'Exynos MMC/USB/input/PHY not emulated', 'initramfs': proof}, indent=2) + '\n')
+        'hardware': 'Exynos MMC/USB/input/PHY/Mali-T720 not emulated; fixture substitutes Pixman/Cairo, never GPU qualification', 'initramfs': proof}, indent=2) + '\n')
 
 if __name__ == '__main__':
     main()

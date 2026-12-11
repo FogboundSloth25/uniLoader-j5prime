@@ -21,7 +21,8 @@ def main():
     with patch.object(usb, 'status', return_value={'environment': 'nura', 'mode': 'boot'}), \
          patch.object(usb, 'output', return_value='fixture log'), \
          patch.object(usb, 'diagnostics', return_value={'cpu_policies': {}, 'fastfetch_installed': True,
-                                                        'shell_readiness': {'greetd': {'available': True}}}), \
+                                                        'shell_readiness': {'greetd': {'available': True}},
+                                                        'graphical_session': {'available': True, 'ready': True}}), \
          patch.object(usb.threading, 'Timer', Timer):
         server = HTTPServer(('127.0.0.1', 0), usb.Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
@@ -34,6 +35,7 @@ def main():
             assert call('GET', '/v1/logs')[1]['logs']['kernel'] == 'fixture log'
             assert call('GET', '/v1/diagnostics')[1]['fastfetch_installed'] is True
             assert call('GET', '/v1/diagnostics')[1]['shell_readiness']['greetd']['available'] is True
+            assert call('GET', '/v1/diagnostics')[1]['graphical_session']['ready'] is True
             assert call('GET', '/v1/diagnostics?path=/etc/shadow')[0] == 404
             assert call('GET', '/etc/shadow')[0] == 404
             for value in [{'mode': 'shell'}, {'mode': 'flash', 'path': '/dev/mmcblk0'}, [], {'mode': 1}]:

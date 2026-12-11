@@ -119,14 +119,15 @@ index 2d7809d..3f123b7 100644
 +obj-$(CONFIG_ARCH_EXYNOS) += clk-exynos7570-g3d.o
 diff --git a/drivers/clk/samsung/clk-exynos7570-g3d.c b/drivers/clk/samsung/clk-exynos7570-g3d.c
 new file mode 100644
-index 0000000..629f2c2
+index 0000000..a6096a4
 --- /dev/null
 +++ b/drivers/clk/samsung/clk-exynos7570-g3d.c
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,242 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* S5E7570 pwrcal register layout, OEM 7f38891; fixed inherited rate only. */
 +#include <linux/bitfield.h>
 +#include <linux/clk-provider.h>
++#include <linux/clk.h>
 +#include <linux/io.h>
 +#include <linux/iopoll.h>
 +#include <linux/module.h>
@@ -143,6 +144,7 @@ index 0000000..629f2c2
 +	struct clk_hw hw;
 +	void __iomem *base, *mif;
 +	spinlock_t lock;
++	struct clk *parent_vote;
 +	u32 owned_bus, owned_apb, owned_mif;
 +};
 +#define to_g3d(_hw) container_of(_hw, struct exynos7570_g3d_clock, hw)
@@ -191,6 +193,13 @@ index 0000000..629f2c2
 +	if (ret)
 +		return ret;
 +	return readl_poll_timeout(g->base + 0x404, val, !(val & BIT(25)), 10, 1000);
++}
++
++static void g3d_release_parent(void *data)
++{
++	struct exynos7570_g3d_clock *g = data;
++
++	clk_disable_unprepare(g->parent_vote);
 +}
 +
 +static void g3d_release_mif(void *data)
@@ -273,7 +282,13 @@ index 0000000..629f2c2
 +	};
 +	struct device *dev = &pdev->dev;
 +	struct exynos7570_g3d_clock *g;
++	static const char * const mif_parent_names[] = {
++		"mout_mif_shared0_pll", "mout_mif_shared1_pll",
++		"mout_mif_shared2_pll",
++	};
 +	struct resource *mif_res;
++	unsigned int parent_sel;
++	int enabled;
 +	u32 val;
 +	int ret;
 +
@@ -291,10 +306,29 @@ index 0000000..629f2c2
 +	g->mif = devm_ioremap(dev, mif_res->start, resource_size(mif_res));
 +	if (!g->mif)
 +		return -ENOMEM;
-+	/* MIF remains powered. Reject its reserved parent selector. */
-+	val = FIELD_GET(GENMASK(13, 12), readl(g->mif + 0x228));
-+	if (val > 2)
++	/* MIF remains powered. Require its selected PLL already running.
++	 * clk_prepare_enable below takes a CCF reference; it never sets rate
++	 * or selection, and is reached only after clk_is_enabled confirms the
++	 * firmware/other consumer already enabled this parent. */
++	parent_sel = FIELD_GET(GENMASK(13, 12), readl(g->mif + 0x228));
++	if (parent_sel > 2)
 +		return dev_err_probe(dev, -EINVAL, "Reserved inherited G3D parent\n");
++	g->parent_vote = devm_clk_get(dev, mif_parent_names[parent_sel]);
++	if (IS_ERR(g->parent_vote))
++		return dev_err_probe(dev, PTR_ERR(g->parent_vote),
++				     "Selected MIF PLL parent unavailable\n");
++	enabled = clk_is_enabled(g->parent_vote);
++	if (enabled <= 0)
++		return dev_err_probe(dev, enabled < 0 ? enabled : -EHOSTDOWN,
++				     "Selected MIF PLL parent is not already enabled\n");
++	ret = clk_prepare_enable(g->parent_vote);
++	if (ret)
++		return dev_err_probe(dev, ret, "Cannot hold selected MIF PLL\n");
++	ret = devm_add_action_or_reset(dev, g3d_release_parent, g);
++	if (ret)
++		return ret;
++	if (FIELD_GET(GENMASK(13, 12), readl(g->mif + 0x228)) != parent_sel)
++		return dev_err_probe(dev, -EAGAIN, "MIF G3D parent changed during probe\n");
 +	val = readl(g->mif + 0x830);
 +	g->owned_mif = BIT(0) & ~val;
 +	writel(val | BIT(0), g->mif + 0x830);
@@ -341,10 +375,9 @@ index 397aa59..19c9989 100644
 +obj-$(CONFIG_EXYNOS_PM_DOMAINS) += exynos7570-g3d-pd.o
 diff --git a/drivers/pmdomain/samsung/exynos7570-g3d-pd.c b/drivers/pmdomain/samsung/exynos7570-g3d-pd.c
 new file mode 100644
-index 0000000..c9114a7
 --- /dev/null
 +++ b/drivers/pmdomain/samsung/exynos7570-g3d-pd.c
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,125 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* S5E7570 g3d_config/g3d_prev, OEM pwrcal 7f38891. No rail/rate writes. */
 +#include <linux/bitops.h>
@@ -353,6 +386,7 @@ index 0000000..c9114a7
 +#include <linux/of.h>
 +#include <linux/platform_device.h>
 +#include <linux/slab.h>
++#include <linux/thermal.h>
 +#include <linux/pm_domain.h>
 +#include <linux/regmap.h>
 +#include <linux/regulator/consumer.h>
@@ -406,9 +440,17 @@ index 0000000..c9114a7
 +{
 +	struct device *dev = &pdev->dev;
 +	struct exynos7570_g3d_pd *pd;
++	struct thermal_zone_device *thermal;
 +	unsigned int status;
-+	int ret;
++	int ret, temp;
 +
++	/* Never enable G3D before the exact shared TEM1455X guard is live. */
++	thermal = thermal_zone_get_zone_by_name("on5xelte-g3d-tmu");
++	if (IS_ERR(thermal))
++		return dev_err_probe(dev, -EPROBE_DEFER, "G3D thermal guard unavailable\n");
++	ret = thermal_zone_get_temp(thermal, &temp);
++	if (ret || temp >= 76000)
++		return dev_err_probe(dev, -EPROBE_DEFER, "G3D temperature not qualified\n");
 +	pd = devm_kzalloc(dev, sizeof(*pd), GFP_KERNEL);
 +	if (!pd)
 +		return -ENOMEM;

@@ -38,6 +38,7 @@ def reuse_kernel(build, out, repo):
               'experiments/on5xelte-service/nura-pmic-observer.patch',
               'experiments/on5xelte-service/nura-buck1-supply.patch',
               'experiments/on5xelte-service/nura-gpu.patch',
+              'experiments/on5xelte-service/nura-tmu.patch',
               'scripts/ci/on5xelte-nura-build.py',
               'experiments/on5xelte-smp-verbose/early-framebuffer.patch',
               *['experiments/on5xelte-usb-ssh/' + n + '.patch' for n in
@@ -99,7 +100,7 @@ def main():
         observer_patch = E / 'nura-pmic-observer.patch'
         run(['git', '-C', linux, 'apply', '--check', '--whitespace=error-all', observer_patch])
         run(['git', '-C', linux, 'apply', observer_patch])
-        for name in ['nura-buck1-supply.patch', 'nura-gpu.patch']:
+        for name in ['nura-buck1-supply.patch', 'nura-gpu.patch', 'nura-tmu.patch']:
             run(['git', '-C', linux, 'apply', '--check', '--whitespace=error-all', E / name])
             run(['git', '-C', linux, 'apply', E / name])
         shutil.copy2(E / 'on5xelte-hwstate.c', linux / 'drivers/soc/samsung/on5xelte-hwstate.c')
@@ -113,12 +114,13 @@ def main():
             if 'CONFIG_' + symbol + '=y' not in config:
                 raise SystemExit('Required Nura kernel option did not resolve: ' + symbol)
         if any(line not in config for line in ['CONFIG_DRM_PANFROST=m', 'CONFIG_EXYNOS_SPEEDY=y',
+                                               'CONFIG_THERMAL=y', 'CONFIG_THERMAL_OF=y', 'CONFIG_EXYNOS_THERMAL=y',
                                                'CONFIG_REGULATOR_S2MPU06_FIRMWARE=y', 'CONFIG_EXYNOS_PM_DOMAINS=y']):
-            raise SystemExit('Panfrost module or built-in hardware observer did not resolve')
+            raise SystemExit('Panfrost module or built-in hardware observer config did not resolve')
         # Fail in the touched units before paying for the full kernel link.
         run([*make, '-j2', 'drivers/mfd/s2mpu06.o', 'drivers/soc/samsung/on5xelte-hwstate.o',
              'drivers/regulator/s2mpu06-buck1-firmware.o', 'drivers/clk/samsung/clk-exynos7570-g3d.o',
-             'drivers/pmdomain/samsung/exynos7570-g3d-pd.o'])
+             'drivers/pmdomain/samsung/exynos7570-g3d-pd.o', 'drivers/thermal/samsung/exynos_tmu.o'])
         run([*make, '-j2', 'Image', 'modules'])
         run([*make, 'INSTALL_MOD_PATH=' + str(out / 'kernel-root'), 'modules_install'])
         for link in (out / 'kernel-root/lib/modules').glob('*/*'):
@@ -133,6 +135,12 @@ def main():
     shutil.copy2(base / 'phone-service/on5xelte-service.dtb', out / 'on5xelte.dtb')
     staged_gpu = subprocess.check_output(['python3', ROOT / 'scripts/ci/on5xelte-nura-gpu-dtb.py', out / 'on5xelte.dtb'])
     (out / 'staged-gpu.json').write_bytes(staged_gpu)
+    # One shared TEM1455X block, not the two overlapping vendor aliases.
+    tmu = '/thermal-sensor@10130000'
+    run(['fdtput', '-p', '-t', 's', out / 'on5xelte.dtb', tmu, 'compatible', 'samsung,exynos7570-tmu'])
+    run(['fdtput', '-p', '-t', 'x', out / 'on5xelte.dtb', tmu, 'reg', '0', '10130000', '200'])
+    run(['fdtput', '-p', '-t', 'x', out / 'on5xelte.dtb', tmu, '#thermal-sensor-cells', '0'])
+    run(['fdtput', '-p', '-t', 's', out / 'on5xelte.dtb', tmu, 'status', 'okay'])
     # Firmware-provided seeds are one-boot data, never immutable package data.
     for prop in ['kaslr-seed', 'rng-seed']:
         present = subprocess.run(['fdtget', out / 'on5xelte.dtb', '/chosen', prop], capture_output=True)

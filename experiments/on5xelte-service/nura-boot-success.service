@@ -8,7 +8,7 @@ ConditionPathExists=/.validloader-data/nura/state/boot-attempt.json
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 /usr/libexec/validloader-state success
-TimeoutStartSec=120
+TimeoutStartSec=240
 RemainAfterExit=yes
 
 [Install]

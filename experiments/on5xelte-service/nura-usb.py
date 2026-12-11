@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import runpy
 import socket
 import stat
 import subprocess
@@ -69,7 +70,19 @@ def diagnostics():
             'fastfetch_installed': Path('/usr/bin/fastfetch').is_file(),
             'fastfetch_version': output(['/usr/bin/fastfetch', '--version'])
                                 if Path('/usr/bin/fastfetch').is_file() else None,
-            'shell_readiness': {user: shell_readiness(user) for user in ['greetd', 'user']}}
+            'shell_readiness': {user: shell_readiness(user) for user in ['greetd', 'user']},
+            'renderer_evidence': output(['journalctl', '-b', '-t', 'phrog', '-t', 'phoc',
+                                          '-g', 'GL renderer|GL vendor|EGL vendor|Panfrost|panfrost|llvmpipe|softpipe',
+                                          '-n', '60', '--no-pager'], limit=8192),
+            'graphical_session': graphical_session()}
+
+def graphical_session():
+    """Return bounded Phosh startup evidence without exposing a shell API."""
+    try:
+        state = runpy.run_path('/usr/libexec/validloader-state')
+        return {'available': True, **state['graphical_diagnostics']()}
+    except (OSError, ImportError, AttributeError, ValueError, TypeError) as error:
+        return {'available': False, 'reason': str(error)[:250]}
 
 def shell_readiness(user):
     """Observe fixed shell interfaces as their owner, without a remote command API."""
@@ -93,20 +106,8 @@ def output(command, limit=65536):
     return (p.stdout + p.stderr)[-limit:]
 
 def status():
-    names = set()
-    for path in Path('/proc').glob('[0-9]*/comm'):
-        try:
-            names.add(path.read_text().strip())
-        except OSError:
-            pass
-    sockets = []
-    for path in Path('/run/user').glob('*/wayland-*'):
-        try:
-            sockets.append(stat.S_ISSOCK(path.stat().st_mode))
-        except OSError:
-            pass
-    ready = ('phoc' in names and bool(names & {'phosh', 'phrog'}) and any(sockets)
-             and any(Path('/dev/dri').glob('card*')))
+    graphics = graphical_session()
+    ready = bool(graphics.get('ready'))
     return {'protocol': 1, 'environment': 'nura', 'mode': 'boot', 'mode_ready': True,
             'pfm_ready': False, 'modes': ['boot', 'flash', 'pfm'], 'error': '',
             'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
