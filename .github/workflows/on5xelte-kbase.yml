@@ -1,0 +1,30 @@
+name: J5 Prime kbase Linux 7.4 object port
+on:
+  workflow_dispatch:
+  push:
+    branches: ["port/on5xelte-uniloader"]
+    paths:
+      - "experiments/on5xelte-service/kbase/**"
+      - "scripts/ci/on5xelte-kbase-build.py"
+      - ".github/workflows/on5xelte-kbase.yml"
+permissions:
+  contents: read
+jobs:
+  objects:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install kernel cross build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu make bison flex libssl-dev libelf-dev bc
+      - name: Compile real kbase objects against pinned Linux
+        run: python3 scripts/ci/on5xelte-kbase-build.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: on5xelte-kbase-objects-${{ github.sha }}
+          path: dist/kbase/
+          if-no-files-found: error
+          retention-days: 14

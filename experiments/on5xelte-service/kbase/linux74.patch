@@ -1,0 +1,1037 @@
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c
+index dd0279a..4fec2f1 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c
+@@ -337,10 +337,8 @@ static int kbasep_common_test_interrupt(
+ 			err = -EINVAL;
+ 		} else {
+ 			kbasep_irq_test_data.timeout = 0;
+-			hrtimer_init(&kbasep_irq_test_data.timer,
+-					CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-			kbasep_irq_test_data.timer.function =
+-						kbasep_test_interrupt_timeout;
++			hrtimer_setup(&kbasep_irq_test_data.timer, kbasep_test_interrupt_timeout,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 			/* trigger interrupt */
+ 			kbase_reg_write(kbdev, mask_offset, 0x1);
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c
+index acd4a5a..d14a293 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c
+@@ -844,10 +844,8 @@ int kbase_job_slot_init(struct kbase_device *kbdev)
+ 	INIT_WORK(&kbdev->hwaccess.backend.reset_work,
+ 						kbasep_reset_timeout_worker);
+ 
+-	hrtimer_init(&kbdev->hwaccess.backend.reset_timer, CLOCK_MONOTONIC,
+-							HRTIMER_MODE_REL);
+-	kbdev->hwaccess.backend.reset_timer.function =
+-						kbasep_reset_timer_callback;
++	hrtimer_setup(&kbdev->hwaccess.backend.reset_timer, kbasep_reset_timer_callback,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 	return 0;
+ }
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_js_backend.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_js_backend.c
+index 7307be4..c6d5ce1 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_js_backend.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_js_backend.c
+@@ -309,9 +309,8 @@ int kbase_backend_timer_init(struct kbase_device *kbdev)
+ {
+ 	struct kbase_backend_data *backend = &kbdev->hwaccess.backend;
+ 
+-	hrtimer_init(&backend->scheduling_timer, CLOCK_MONOTONIC,
+-							HRTIMER_MODE_REL);
+-	backend->scheduling_timer.function = timer_callback;
++	hrtimer_setup(&backend->scheduling_timer, timer_callback,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 	backend->timer_running = false;
+ 
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c
+index 887adfe..04a6435 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c
+@@ -1060,8 +1060,8 @@ int kbase_pm_state_machine_init(struct kbase_device *kbdev)
+ 	INIT_WORK(&stt->work, shader_poweroff_timer_stop_callback);
+ 
+ 	stt->needed = false;
+-	hrtimer_init(&stt->timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-	stt->timer.function = shader_tick_timer_callback;
++	hrtimer_setup(&stt->timer, shader_tick_timer_callback,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 	stt->configured_interval = HR_TIMER_DELAY_NSEC(DEFAULT_PM_GPU_POWEROFF_TICK_NS);
+ 	stt->configured_ticks = DEFAULT_PM_POWEROFF_TICK_SHADER;
+ 
+@@ -1649,8 +1649,8 @@ static int kbase_pm_do_reset(struct kbase_device *kbdev)
+ 	rtdata.timed_out = 0;
+ 
+ 	/* Create a timer to use as a timeout on the reset */
+-	hrtimer_init_on_stack(&rtdata.timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-	rtdata.timer.function = kbasep_reset_timeout;
++	hrtimer_setup_on_stack(&rtdata.timer, kbasep_reset_timeout,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 	hrtimer_start(&rtdata.timer, HR_TIMER_DELAY_MSEC(RESET_TIMEOUT),
+ 							HRTIMER_MODE_REL);
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_metrics.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_metrics.c
+index 6b9b686..52d2bce 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_metrics.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_metrics.c
+@@ -91,9 +91,8 @@ int kbasep_pm_metrics_init(struct kbase_device *kbdev)
+ 
+ #ifdef CONFIG_MALI_MIDGARD_DVFS
+ 	kbdev->pm.backend.metrics.timer_active = true;
+-	hrtimer_init(&kbdev->pm.backend.metrics.timer, CLOCK_MONOTONIC,
+-							HRTIMER_MODE_REL);
+-	kbdev->pm.backend.metrics.timer.function = dvfs_callback;
++	hrtimer_setup(&kbdev->pm.backend.metrics.timer, dvfs_callback,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 	hrtimer_start(&kbdev->pm.backend.metrics.timer,
+ 			HR_TIMER_DELAY_MSEC(kbdev->pm.dvfs_period),
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
+index 58e7335..e42ab05 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
+@@ -60,6 +60,7 @@
+ #endif
+ 
+ #include <linux/module.h>
++#include <linux/irq.h>
+ #include <linux/init.h>
+ #include <linux/poll.h>
+ #include <linux/kernel.h>
+@@ -881,41 +882,20 @@ static struct kbase_device *to_kbase_device(struct device *dev)
+ static int assign_irqs(struct platform_device *pdev)
+ {
+ 	struct kbase_device *kbdev = to_kbase_device(&pdev->dev);
++	static const char * const names[] = { "job", "mmu", "gpu" };
++	static const int tags[] = { JOB_IRQ_TAG, MMU_IRQ_TAG, GPU_IRQ_TAG };
+ 	int i;
+ 
+ 	if (!kbdev)
+ 		return -ENODEV;
++	for (i = 0; i < ARRAY_SIZE(names); i++) {
++		int irq = platform_get_irq_byname(pdev, names[i]);
+ 
+-	/* 3 IRQ resources */
+-	for (i = 0; i < 3; i++) {
+-		struct resource *irq_res;
+-		int irqtag;
+-
+-		irq_res = platform_get_resource(pdev, IORESOURCE_IRQ, i);
+-		if (!irq_res) {
+-			dev_err(kbdev->dev, "No IRQ resource at index %d\n", i);
+-			return -ENOENT;
+-		}
+-
+-#ifdef CONFIG_OF
+-		if (!strncmp(irq_res->name, "job", 4)) {
+-			irqtag = JOB_IRQ_TAG;
+-		} else if (!strncmp(irq_res->name, "mmu", 4)) {
+-			irqtag = MMU_IRQ_TAG;
+-		} else if (!strncmp(irq_res->name, "gpu", 4)) {
+-			irqtag = GPU_IRQ_TAG;
+-		} else {
+-			dev_err(&pdev->dev, "Invalid irq res name: '%s'\n",
+-				irq_res->name);
+-			return -EINVAL;
+-		}
+-#else
+-		irqtag = i;
+-#endif /* CONFIG_OF */
+-		kbdev->irqs[irqtag].irq = irq_res->start;
+-		kbdev->irqs[irqtag].flags = irq_res->flags & IRQF_TRIGGER_MASK;
++		if (irq < 0)
++			return irq;
++		kbdev->irqs[tags[i]].irq = irq;
++		kbdev->irqs[tags[i]].flags = irq_get_trigger_type(irq);
+ 	}
+-
+ 	return 0;
+ }
+ 
+@@ -4379,13 +4359,13 @@ static const struct attribute_group kbase_attr_group = {
+ 	.attrs = kbase_attrs,
+ };
+ 
+-static int kbase_platform_device_remove(struct platform_device *pdev)
++static void kbase_platform_device_remove(struct platform_device *pdev)
+ {
+ 	struct kbase_device *kbdev = to_kbase_device(&pdev->dev);
+ 	const struct list_head *dev_list;
+ 
+ 	if (!kbdev)
+-		return -ENODEV;
++		return;
+ 
+ 	kfree(kbdev->gpu_props.prop_buffer);
+ 
+@@ -4534,7 +4514,7 @@ static int kbase_platform_device_remove(struct platform_device *pdev)
+ 
+ 	kbase_device_free(kbdev);
+ 
+-	return 0;
++	return;
+ }
+ 
+ 
+@@ -5054,7 +5034,7 @@ module_exit(kbase_driver_exit);
+ 
+ MODULE_LICENSE("GPL");
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0))
+-MODULE_IMPORT_NS(DMA_BUF);
++MODULE_IMPORT_NS("DMA_BUF");
+ #endif
+ MODULE_VERSION(MALI_RELEASE_NAME " (UK version " \
+ 		__stringify(BASE_UK_VERSION_MAJOR) "." \
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_defs.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_defs.h
+index 1836485..ba4035a 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_defs.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_defs.h
+@@ -1100,7 +1100,7 @@ struct kbase_mem_pool {
+ 	size_t		    order;
+ 	spinlock_t          pool_lock;
+ 	struct list_head    page_list;
+-	struct shrinker     reclaim;
++	struct shrinker *reclaim;
+ 
+ 	struct kbase_mem_pool *next_pool;
+ 
+@@ -2013,7 +2013,7 @@ struct kbase_context {
+ 	struct kbase_mem_pool mem_pool;
+ 	struct kbase_mem_pool lp_mem_pool;
+ 
+-	struct shrinker         reclaim;
++	struct shrinker *reclaim;
+ 	struct list_head        evict_list;
+ 
+ 	struct list_head waiting_soft_jobs;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c
+index 7d79e96..3dceec1 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c
+@@ -100,9 +100,8 @@ static int kbase_device_as_init(struct kbase_device *kbdev, int i)
+ 		}
+ 		INIT_WORK(poke_work, kbasep_as_do_poke);
+ 
+-		hrtimer_init(poke_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-
+-		poke_timer->function = kbasep_as_poke_timer_callback;
++		hrtimer_setup(poke_timer, kbasep_as_poke_timer_callback,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 		kbdev->as[i].poke_refcount = 0;
+ 		kbdev->as[i].poke_state = 0u;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.c
+index 6a95900..2582a59 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.c
+@@ -30,7 +30,7 @@
+ #include <linux/list.h>
+ #include <linux/lockdep.h>
+ #include <linux/mutex.h>
+-#include <linux/reservation.h>
++#include <linux/dma-resv.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+ #include <linux/workqueue.h>
+@@ -59,7 +59,7 @@ static int
+ kbase_dma_fence_lock_reservations(struct kbase_dma_fence_resv_info *info,
+ 				  struct ww_acquire_ctx *ctx)
+ {
+-	struct reservation_object *content_res = NULL;
++	struct dma_resv *content_res = NULL;
+ 	unsigned int content_res_idx = 0;
+ 	unsigned int r;
+ 	int err = 0;
+@@ -225,74 +225,29 @@ kbase_dma_fence_cb(struct dma_fence *fence, struct dma_fence_cb *cb)
+ 
+ static int
+ kbase_dma_fence_add_reservation_callback(struct kbase_jd_atom *katom,
+-					 struct reservation_object *resv,
+-					 bool exclusive)
++					 struct dma_resv *resv, bool exclusive)
+ {
+-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0))
+-	struct fence *excl_fence = NULL;
+-	struct fence **shared_fences = NULL;
+-#else
+-	struct dma_fence *excl_fence = NULL;
+-	struct dma_fence **shared_fences = NULL;
+-#endif
+-	unsigned int shared_count = 0;
+-	int err, i;
++	struct dma_fence **fences;
++	unsigned int count, i;
++	int err;
+ 
+-	err = reservation_object_get_fences_rcu(resv,
+-						&excl_fence,
+-						&shared_count,
+-						&shared_fences);
++	/* Writers wait on readers and writers; readers wait on writers only. */
++	err = dma_resv_get_fences(resv, exclusive ? DMA_RESV_USAGE_READ :
++				 DMA_RESV_USAGE_WRITE, &count, &fences);
+ 	if (err)
+ 		return err;
+-
+-	if (excl_fence) {
+-		err = kbase_fence_add_callback(katom,
+-						excl_fence,
+-						kbase_dma_fence_cb);
+-
+-		/* Release our reference, taken by reservation_object_get_fences_rcu(),
+-		 * to the fence. We have set up our callback (if that was possible),
+-		 * and it's the fence's owner is responsible for singling the fence
+-		 * before allowing it to disappear.
+-		 */
+-		dma_fence_put(excl_fence);
+-
++	for (i = 0; i < count; i++) {
++		err = kbase_fence_add_callback(katom, fences[i], kbase_dma_fence_cb);
+ 		if (err)
+-			goto out;
+-	}
+-
+-	if (exclusive) {
+-		for (i = 0; i < shared_count; i++) {
+-			err = kbase_fence_add_callback(katom,
+-							shared_fences[i],
+-							kbase_dma_fence_cb);
+-			if (err)
+-				goto out;
+-		}
++			break;
+ 	}
+-
+-	/* Release all our references to the shared fences, taken by
+-	 * reservation_object_get_fences_rcu(). We have set up our callback (if
+-	 * that was possible), and it's the fence's owner is responsible for
+-	 * signaling the fence before allowing it to disappear.
+-	 */
+-out:
+-	for (i = 0; i < shared_count; i++)
+-		dma_fence_put(shared_fences[i]);
+-	kfree(shared_fences);
+-
+-	if (err) {
+-		/*
+-		 * On error, cancel and clean up all callbacks that was set up
+-		 * before the error.
+-		 */
+-		kbase_fence_free_callbacks(katom);
+-	}
+-
++	for (i = 0; i < count; i++)
++		dma_fence_put(fences[i]);
++	kfree(fences);
+ 	return err;
+ }
+ 
+-void kbase_dma_fence_add_reservation(struct reservation_object *resv,
++void kbase_dma_fence_add_reservation(struct dma_resv *resv,
+ 				     struct kbase_dma_fence_resv_info *info,
+ 				     bool exclusive)
+ {
+@@ -344,10 +299,10 @@ int kbase_dma_fence_wait(struct kbase_jd_atom *katom,
+ 	}
+ 
+ 	for (i = 0; i < info->dma_fence_resv_count; i++) {
+-		struct reservation_object *obj = info->resv_objs[i];
++		struct dma_resv *obj = info->resv_objs[i];
+ 
+ 		if (!test_bit(i, info->dma_fence_excl_bitmap)) {
+-			err = reservation_object_reserve_shared(obj);
++			err = dma_resv_reserve_fences(obj, 1);
+ 			if (err) {
+ 				dev_err(katom->kctx->kbdev->dev,
+ 					"Error %d reserving space for shared fence.\n", err);
+@@ -361,8 +316,11 @@ int kbase_dma_fence_wait(struct kbase_jd_atom *katom,
+ 				goto end;
+ 			}
+ 
+-			reservation_object_add_shared_fence(obj, fence);
++			dma_resv_add_fence(obj, fence, DMA_RESV_USAGE_READ);
+ 		} else {
++			err = dma_resv_reserve_fences(obj, 1);
++			if (err)
++				goto end;
+ 			err = kbase_dma_fence_add_reservation_callback(katom, obj, true);
+ 			if (err) {
+ 				dev_err(katom->kctx->kbdev->dev,
+@@ -370,7 +328,7 @@ int kbase_dma_fence_wait(struct kbase_jd_atom *katom,
+ 				goto end;
+ 			}
+ 
+-			reservation_object_add_excl_fence(obj, fence);
++			dma_resv_add_fence(obj, fence, DMA_RESV_USAGE_WRITE);
+ 		}
+ 	}
+ 
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.h
+index 2a4d6fc..fd02d15 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_dma_fence.h
+@@ -26,7 +26,7 @@
+ #ifdef CONFIG_MALI_DMA_FENCE
+ 
+ #include <linux/list.h>
+-#include <linux/reservation.h>
++#include <linux/dma-resv.h>
+ #include <mali_kbase_fence.h>
+ 
+ 
+@@ -45,7 +45,7 @@ struct kbase_context;
+  * reservation objects.
+  */
+ struct kbase_dma_fence_resv_info {
+-	struct reservation_object **resv_objs;
++	struct dma_resv **resv_objs;
+ 	unsigned int dma_fence_resv_count;
+ 	unsigned long *dma_fence_excl_bitmap;
+ };
+@@ -60,7 +60,7 @@ struct kbase_dma_fence_resv_info {
+  * reservation_objects. At the same time keeps track of which objects require
+  * exclusive access in dma_fence_excl_bitmap.
+  */
+-void kbase_dma_fence_add_reservation(struct reservation_object *resv,
++void kbase_dma_fence_add_reservation(struct dma_resv *resv,
+ 				     struct kbase_dma_fence_resv_info *info,
+ 				     bool exclusive);
+ 
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_jd.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_jd.c
+index c005357..85a9bc8 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_jd.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_jd.c
+@@ -248,7 +248,7 @@ static int kbase_jd_pre_external_resources(struct kbase_jd_atom *katom, const st
+ #ifdef CONFIG_MALI_DMA_FENCE
+ 	if (implicit_sync) {
+ 		info.resv_objs = kmalloc_array(katom->nr_extres,
+-					sizeof(struct reservation_object *),
++					sizeof(struct dma_resv *),
+ 					GFP_KERNEL);
+ 		if (!info.resv_objs) {
+ 			err_ret_val = -ENOMEM;
+@@ -303,7 +303,7 @@ static int kbase_jd_pre_external_resources(struct kbase_jd_atom *katom, const st
+ #ifdef CONFIG_MALI_DMA_FENCE
+ 		if (implicit_sync &&
+ 		    reg->gpu_alloc->type == KBASE_MEM_TYPE_IMPORTED_UMM) {
+-			struct reservation_object *resv;
++			struct dma_resv *resv;
+ 
+ 			resv = reg->gpu_alloc->imported.umm.dma_buf->resv;
+ 			if (resv)
+@@ -1538,7 +1538,7 @@ void kbase_jd_zap_context(struct kbase_context *kctx)
+ 	 * queued outside the job scheduler.
+ 	 */
+ 
+-	del_timer_sync(&kctx->soft_job_timeout);
++	timer_delete_sync(&kctx->soft_job_timeout);
+ 	list_for_each_safe(entry, tmp, &kctx->waiting_soft_jobs) {
+ 		katom = list_entry(entry, struct kbase_jd_atom, queue);
+ 		kbase_cancel_soft_job(katom);
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c
+index 04015e1..26314b0 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem.c
+@@ -3372,44 +3372,18 @@ static int kbase_jd_user_buf_map(struct kbase_context *kctx,
+ 
+ 	pages = alloc->imported.user_buf.pages;
+ 
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 6, 0)
+-	pinned_pages = get_user_pages(NULL, mm,
+-			address,
+-			alloc->imported.user_buf.nr_pages,
+-			reg->flags & KBASE_REG_GPU_WR,
+-			0, pages, NULL);
+-#elif LINUX_VERSION_CODE < KERNEL_VERSION(4, 9, 0)
+-	pinned_pages = get_user_pages_remote(NULL, mm,
+-			address,
+-			alloc->imported.user_buf.nr_pages,
+-			reg->flags & KBASE_REG_GPU_WR,
+-			0, pages, NULL);
+-#elif LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0)
+-	pinned_pages = get_user_pages_remote(NULL, mm,
+-			address,
+-			alloc->imported.user_buf.nr_pages,
+-			reg->flags & KBASE_REG_GPU_WR ? FOLL_WRITE : 0,
+-			pages, NULL);
+-#elif LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
+-	pinned_pages = get_user_pages_remote(NULL, mm,
+-			address,
+-			alloc->imported.user_buf.nr_pages,
+-			reg->flags & KBASE_REG_GPU_WR ? FOLL_WRITE : 0,
+-			pages, NULL, NULL);
+-#else
+-	pinned_pages = get_user_pages_remote(mm,
+-			address,
+-			alloc->imported.user_buf.nr_pages,
+-			reg->flags & KBASE_REG_GPU_WR ? FOLL_WRITE : 0,
+-			pages, NULL, NULL);
+-#endif
++	/* Caller owns mm->mmap_lock; NULL locked forbids dropping it. */
++	pinned_pages = pin_user_pages_remote(mm, address,
++		alloc->imported.user_buf.nr_pages,
++		FOLL_LONGTERM | (reg->flags & KBASE_REG_GPU_WR ? FOLL_WRITE : 0),
++		pages, NULL);
+ 
+ 	if (pinned_pages <= 0)
+ 		return pinned_pages;
+ 
+ 	if (pinned_pages != alloc->imported.user_buf.nr_pages) {
+ 		for (i = 0; i < pinned_pages; i++)
+-			put_page(pages[i]);
++			unpin_user_page(pages[i]);
+ 		return -ENOMEM;
+ 	}
+ 
+@@ -3451,13 +3425,18 @@ static int kbase_jd_user_buf_map(struct kbase_context *kctx,
+ 	/* fall down */
+ unwind:
+ 	while (i--) {
++		unsigned long first = alloc->imported.user_buf.address & ~PAGE_MASK;
++		unsigned long off = i ? 0 : first;
++		unsigned long consumed = i ? i * PAGE_SIZE - first : 0;
++		unsigned long bytes = min_t(unsigned long, PAGE_SIZE - off,
++				alloc->imported.user_buf.size - consumed);
++
+ 		dma_unmap_page(kctx->kbdev->dev,
+-				alloc->imported.user_buf.dma_addrs[i],
+-				PAGE_SIZE, DMA_BIDIRECTIONAL);
++				alloc->imported.user_buf.dma_addrs[i], bytes, DMA_BIDIRECTIONAL);
+ 	}
+ 
+ 	while (++i < pinned_pages) {
+-		put_page(pages[i]);
++		unpin_user_page(pages[i]);
+ 		pages[i] = NULL;
+ 	}
+ 
+@@ -3482,7 +3461,7 @@ static void kbase_jd_user_buf_unmap(struct kbase_context *kctx,
+ 				DMA_BIDIRECTIONAL);
+ 		if (writeable)
+ 			set_page_dirty_lock(pages[i]);
+-		put_page(pages[i]);
++		unpin_user_page(pages[i]);
+ 		pages[i] = NULL;
+ 
+ 		size -= local_size;
+@@ -3507,7 +3486,7 @@ static int kbase_jd_umm_map(struct kbase_context *kctx,
+ 
+ 	KBASE_DEBUG_ASSERT(alloc->type == KBASE_MEM_TYPE_IMPORTED_UMM);
+ 	KBASE_DEBUG_ASSERT(NULL == alloc->imported.umm.sgt);
+-	sgt = dma_buf_map_attachment(alloc->imported.umm.dma_attachment,
++	sgt = dma_buf_map_attachment_unlocked(alloc->imported.umm.dma_attachment,
+ 			DMA_BIDIRECTIONAL);
+ 
+ 	if (IS_ERR_OR_NULL(sgt))
+@@ -3581,7 +3560,7 @@ err_teardown_orig_pages:
+ 	kbase_mmu_teardown_pages(kctx->kbdev, &kctx->mmu, reg->start_pfn,
+ 			count, kctx->as_nr);
+ err_unmap_attachment:
+-	dma_buf_unmap_attachment(alloc->imported.umm.dma_attachment,
++	dma_buf_unmap_attachment_unlocked(alloc->imported.umm.dma_attachment,
+ 			alloc->imported.umm.sgt, DMA_BIDIRECTIONAL);
+ 	alloc->imported.umm.sgt = NULL;
+ 
+@@ -3595,7 +3574,7 @@ static void kbase_jd_umm_unmap(struct kbase_context *kctx,
+ 	KBASE_DEBUG_ASSERT(alloc);
+ 	KBASE_DEBUG_ASSERT(alloc->imported.umm.dma_attachment);
+ 	KBASE_DEBUG_ASSERT(alloc->imported.umm.sgt);
+-	dma_buf_unmap_attachment(alloc->imported.umm.dma_attachment,
++	dma_buf_unmap_attachment_unlocked(alloc->imported.umm.dma_attachment,
+ 	    alloc->imported.umm.sgt, DMA_BIDIRECTIONAL);
+ 	alloc->imported.umm.sgt = NULL;
+ 	alloc->nents = 0;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c
+index 248fa12..2e14d75 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_linux.c
+@@ -527,7 +527,7 @@ unsigned long kbase_mem_evictable_reclaim_count_objects(struct shrinker *s,
+ 	struct kbase_mem_phy_alloc *alloc;
+ 	unsigned long pages = 0;
+ 
+-	kctx = container_of(s, struct kbase_context, reclaim);
++	kctx = s->private_data;
+ 
+ 	mutex_lock(&kctx->jit_evict_lock);
+ 
+@@ -566,7 +566,7 @@ unsigned long kbase_mem_evictable_reclaim_scan_objects(struct shrinker *s,
+ 	struct kbase_mem_phy_alloc *tmp;
+ 	unsigned long freed = 0;
+ 
+-	kctx = container_of(s, struct kbase_context, reclaim);
++	kctx = s->private_data;
+ 	mutex_lock(&kctx->jit_evict_lock);
+ 
+ 	list_for_each_entry_safe(alloc, tmp, &kctx->evict_list, evict_node) {
+@@ -627,26 +627,21 @@ int kbase_mem_evictable_init(struct kbase_context *kctx)
+ 	INIT_LIST_HEAD(&kctx->evict_list);
+ 	mutex_init(&kctx->jit_evict_lock);
+ 
+-	/* Register shrinker */
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 12, 0)
+-	kctx->reclaim.shrink = kbase_mem_evictable_reclaim_shrink;
+-#else
+-	kctx->reclaim.count_objects = kbase_mem_evictable_reclaim_count_objects;
+-	kctx->reclaim.scan_objects = kbase_mem_evictable_reclaim_scan_objects;
+-#endif
+-	kctx->reclaim.seeks = DEFAULT_SEEKS;
+-	/* Kernel versions prior to 3.1 :
+-	 * struct shrinker does not define batch */
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 1, 0)
+-	kctx->reclaim.batch = 0;
+-#endif
+-	register_shrinker(&kctx->reclaim);
++	kctx->reclaim = shrinker_alloc(0, "mali-kctx");
++	if (!kctx->reclaim)
++		return -ENOMEM;
++	kctx->reclaim->count_objects = kbase_mem_evictable_reclaim_count_objects;
++	kctx->reclaim->scan_objects = kbase_mem_evictable_reclaim_scan_objects;
++	kctx->reclaim->seeks = DEFAULT_SEEKS;
++	kctx->reclaim->private_data = kctx;
++	shrinker_register(kctx->reclaim);
+ 	return 0;
+ }
+ 
+ void kbase_mem_evictable_deinit(struct kbase_context *kctx)
+ {
+-	unregister_shrinker(&kctx->reclaim);
++	shrinker_free(kctx->reclaim);
++	kctx->reclaim = NULL;
+ }
+ 
+ /**
+@@ -1102,21 +1097,14 @@ static struct kbase_va_region *kbase_mem_from_user_buffer(
+ 		*flags |= KBASE_MEM_IMPORT_HAVE_PAGES;
+ 	}
+ 
+-	down_read(&current->mm->mmap_lock);
+-
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 6, 0)
+-	faulted_pages = get_user_pages(current, current->mm, address, *va_pages,
+-			reg->flags & KBASE_REG_GPU_WR, 0, pages, NULL);
+-#elif LINUX_VERSION_CODE < KERNEL_VERSION(4, 9, 0)
+-	faulted_pages = get_user_pages(address, *va_pages,
+-			reg->flags & KBASE_REG_GPU_WR, 0, pages, NULL);
+-#else
+-	faulted_pages = get_user_pages(address, *va_pages,
+-			reg->flags & KBASE_REG_GPU_WR ? FOLL_WRITE : 0,
+-			pages, NULL);
+-#endif
+-
+-	up_read(&current->mm->mmap_lock);
++	mmap_read_lock(current->mm);
++	if (pages)
++		faulted_pages = pin_user_pages(address, *va_pages,
++			FOLL_LONGTERM | (reg->flags & KBASE_REG_GPU_WR ? FOLL_WRITE : 0), pages);
++	else
++		faulted_pages = get_user_pages(address, *va_pages,
++			reg->flags & KBASE_REG_GPU_WR ? FOLL_WRITE : 0, NULL);
++	mmap_read_unlock(current->mm);
+ 
+ 	if (faulted_pages != *va_pages)
+ 		goto fault_mismatch;
+@@ -1158,14 +1146,19 @@ static struct kbase_va_region *kbase_mem_from_user_buffer(
+ 
+ unwind_dma_map:
+ 	while (i--) {
++		unsigned long first = user_buf->address & ~PAGE_MASK;
++		unsigned long off = i ? 0 : first;
++		unsigned long consumed = i ? i * PAGE_SIZE - first : 0;
++		unsigned long bytes = min_t(unsigned long, PAGE_SIZE - off,
++				user_buf->size - consumed);
++
+ 		dma_unmap_page(kctx->kbdev->dev,
+-				user_buf->dma_addrs[i],
+-				PAGE_SIZE, DMA_BIDIRECTIONAL);
++				user_buf->dma_addrs[i], bytes, DMA_BIDIRECTIONAL);
+ 	}
+ fault_mismatch:
+ 	if (pages) {
+ 		for (i = 0; i < faulted_pages; i++)
+-			put_page(pages[i]);
++			unpin_user_page(pages[i]);
+ 	}
+ no_page_array:
+ invalid_flags:
+@@ -1828,9 +1821,9 @@ static int kbase_cpu_mmap(struct kbase_context *kctx,
+ 	 */
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 0))
+-	vma->vm_flags |= VM_DONTCOPY | VM_DONTDUMP | VM_DONTEXPAND | VM_IO;
++	vm_flags_set(vma, VM_DONTCOPY | VM_DONTDUMP | VM_DONTEXPAND | VM_IO);
+ #else
+-	vma->vm_flags |= VM_DONTCOPY | VM_DONTEXPAND | VM_RESERVED | VM_IO;
++	vm_flags_set(vma, VM_DONTCOPY | VM_DONTEXPAND | VM_RESERVED | VM_IO);
+ #endif
+ 	vma->vm_ops = &kbase_vm_ops;
+ 	vma->vm_private_data = map;
+@@ -1883,7 +1876,7 @@ static int kbase_cpu_mmap(struct kbase_context *kctx,
+ 	if (!kaddr) {
+ 		unsigned long addr = vma->vm_start + aligned_offset;
+ 
+-		vma->vm_flags |= VM_PFNMAP;
++		vm_flags_set(vma, VM_PFNMAP);
+ 		for (i = 0; i < nr_pages; i++) {
+ 			phys_addr_t phys;
+ 
+@@ -1898,7 +1891,7 @@ static int kbase_cpu_mmap(struct kbase_context *kctx,
+ 	} else {
+ 		WARN_ON(aligned_offset);
+ 		/* MIXEDMAP so we can vfree the kaddr early and not track it after map time */
+-		vma->vm_flags |= VM_MIXEDMAP;
++		vm_flags_set(vma, VM_MIXEDMAP);
+ 		/* vmalloc remaping is easy... */
+ 		err = remap_vmalloc_range(vma, kaddr, 0);
+ 		WARN_ON(err);
+@@ -2079,9 +2072,9 @@ int kbase_mmap(struct file *file, struct vm_area_struct *vma)
+ 	dev_dbg(dev, "kbase_mmap\n");
+ 
+ 	if (!(vma->vm_flags & VM_READ))
+-		vma->vm_flags &= ~VM_MAYREAD;
++		vm_flags_clear(vma, VM_MAYREAD);
+ 	if (!(vma->vm_flags & VM_WRITE))
+-		vma->vm_flags &= ~VM_MAYWRITE;
++		vm_flags_clear(vma, VM_MAYWRITE);
+ 
+ 	if (0 == nr_pages) {
+ 		err = -EINVAL;
+@@ -2420,14 +2413,14 @@ void kbasep_os_process_page_usage_update(struct kbase_context *kctx, int pages)
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0))
+ 		add_mm_counter(mm, MM_FILEPAGES, pages);
+ #else
+-		atomic_long_add(pages, &mm->rss_stat.count[MM_FILEPAGES]);
++		percpu_counter_add(&mm->rss_stat[MM_FILEPAGES], pages);
+ #endif
+ #else
+ 		spin_lock(&mm->page_table_lock);
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0))
+ 		add_mm_counter(mm, MM_FILEPAGES, pages);
+ #else
+-		atomic_long_add(pages, &mm->rss_stat.count[MM_FILEPAGES]);
++		percpu_counter_add(&mm->rss_stat[MM_FILEPAGES], pages);
+ #endif
+ 		spin_unlock(&mm->page_table_lock);
+ #endif
+@@ -2456,14 +2449,14 @@ static void kbasep_os_process_page_usage_drain(struct kbase_context *kctx)
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0))
+ 	add_mm_counter(mm, MM_FILEPAGES, -pages);
+ #else
+-	atomic_long_add(pages, &mm->rss_stat.count[MM_FILEPAGES]);
++	percpu_counter_add(&mm->rss_stat[MM_FILEPAGES], -pages);
+ #endif
+ #else
+ 	spin_lock(&mm->page_table_lock);
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0))
+ 	add_mm_counter(mm, MM_FILEPAGES, -pages);
+ #else
+-	atomic_long_add(pages, &mm->rss_stat.count[MM_FILEPAGES]);
++	percpu_counter_add(&mm->rss_stat[MM_FILEPAGES], -pages);
+ #endif
+ 	spin_unlock(&mm->page_table_lock);
+ #endif
+@@ -2495,11 +2488,11 @@ static int kbase_tracking_page_setup(struct kbase_context *kctx, struct vm_area_
+ 	spin_unlock(&kctx->mm_update_lock);
+ 
+ 	/* no real access */
+-	vma->vm_flags &= ~(VM_READ | VM_MAYREAD | VM_WRITE | VM_MAYWRITE | VM_EXEC | VM_MAYEXEC);
++	vm_flags_clear(vma, VM_READ | VM_MAYREAD | VM_WRITE | VM_MAYWRITE | VM_EXEC | VM_MAYEXEC);
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 0))
+-	vma->vm_flags |= VM_DONTCOPY | VM_DONTEXPAND | VM_DONTDUMP | VM_IO;
++	vm_flags_set(vma, VM_DONTCOPY | VM_DONTEXPAND | VM_DONTDUMP | VM_IO);
+ #else
+-	vma->vm_flags |= VM_DONTCOPY | VM_DONTEXPAND | VM_RESERVED | VM_IO;
++	vm_flags_set(vma, VM_DONTCOPY | VM_DONTEXPAND | VM_RESERVED | VM_IO);
+ #endif
+ 	vma->vm_ops = &kbase_vm_special_ops;
+ 	vma->vm_private_data = kctx;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_pool.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_pool.c
+index 0f91be1..addc8a3 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_pool.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_mem_pool.c
+@@ -319,7 +319,7 @@ static unsigned long kbase_mem_pool_reclaim_count_objects(struct shrinker *s,
+ 	struct kbase_mem_pool *pool;
+ 	size_t pool_size;
+ 
+-	pool = container_of(s, struct kbase_mem_pool, reclaim);
++	pool = s->private_data;
+ 
+ 	kbase_mem_pool_lock(pool);
+ 	if (pool->dont_reclaim && !pool->dying) {
+@@ -338,7 +338,7 @@ static unsigned long kbase_mem_pool_reclaim_scan_objects(struct shrinker *s,
+ 	struct kbase_mem_pool *pool;
+ 	unsigned long freed;
+ 
+-	pool = container_of(s, struct kbase_mem_pool, reclaim);
++	pool = s->private_data;
+ 
+ 	kbase_mem_pool_lock(pool);
+ 	if (pool->dont_reclaim && !pool->dying) {
+@@ -384,20 +384,14 @@ int kbase_mem_pool_init(struct kbase_mem_pool *pool,
+ 	spin_lock_init(&pool->pool_lock);
+ 	INIT_LIST_HEAD(&pool->page_list);
+ 
+-	/* Register shrinker */
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 12, 0)
+-	pool->reclaim.shrink = kbase_mem_pool_reclaim_shrink;
+-#else
+-	pool->reclaim.count_objects = kbase_mem_pool_reclaim_count_objects;
+-	pool->reclaim.scan_objects = kbase_mem_pool_reclaim_scan_objects;
+-#endif
+-	pool->reclaim.seeks = DEFAULT_SEEKS;
+-	/* Kernel versions prior to 3.1 :
+-	 * struct shrinker does not define batch */
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 1, 0)
+-	pool->reclaim.batch = 0;
+-#endif
+-	register_shrinker(&pool->reclaim);
++	pool->reclaim = shrinker_alloc(0, "mali-pool");
++	if (!pool->reclaim)
++		return -ENOMEM;
++	pool->reclaim->count_objects = kbase_mem_pool_reclaim_count_objects;
++	pool->reclaim->scan_objects = kbase_mem_pool_reclaim_scan_objects;
++	pool->reclaim->seeks = DEFAULT_SEEKS;
++	pool->reclaim->private_data = pool;
++	shrinker_register(pool->reclaim);
+ 
+ 	pool_dbg(pool, "initialized\n");
+ 
+@@ -422,7 +416,8 @@ void kbase_mem_pool_term(struct kbase_mem_pool *pool)
+ 
+ 	pool_dbg(pool, "terminate()\n");
+ 
+-	unregister_shrinker(&pool->reclaim);
++	shrinker_free(pool->reclaim);
++	pool->reclaim = NULL;
+ 
+ 	kbase_mem_pool_lock(pool);
+ 	pool->max_size = 0;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_softjobs.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_softjobs.c
+index 371cf08..404b7c4 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_softjobs.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_softjobs.c
+@@ -23,6 +23,7 @@
+ 
+ 
+ #include <mali_kbase.h>
++#include <linux/iosys-map.h>
+ 
+ #if defined(CONFIG_DMA_SHARED_BUFFER)
+ #include <linux/dma-buf.h>
+@@ -267,7 +268,7 @@ void kbasep_complete_triggered_soft_events(struct kbase_context *kctx, u64 evt)
+ 	}
+ 
+ 	if (cancel_timer)
+-		del_timer(&kctx->soft_job_timeout);
++		timer_delete(&kctx->soft_job_timeout);
+ 	spin_unlock_irqrestore(&kctx->waiting_soft_jobs_lock, lflags);
+ }
+ 
+@@ -805,26 +806,36 @@ int kbase_mem_copy_from_extres(struct kbase_context *kctx,
+ 		if (ret)
+ 			goto out_unlock;
+ 
+-		for (i = 0; i < dma_to_copy/PAGE_SIZE; i++) {
+-
+-			void *extres_page = NULL; //dma_buf_kmap(dma_buf, i);
+-
+-			if (extres_page)
+-				kbase_mem_copy_from_extres_page(kctx,
+-						extres_page, pages,
+-						buf_data->nr_pages,
+-						&target_page_nr,
+-						offset, &to_copy);
++		{
++			struct iosys_map map = IOSYS_MAP_INIT_VADDR(NULL);
++			size_t copied = 0;
++
++			ret = dma_buf_vmap_unlocked(dma_buf, &map);
++			if (!ret) {
++				to_copy = min(to_copy, dma_to_copy);
++				while (to_copy && target_page_nr < buf_data->nr_pages) {
++					size_t bytes = min_t(size_t, PAGE_SIZE - offset, to_copy);
++					void *dst = kmap_local_page(pages[target_page_nr]);
++
++					iosys_map_memcpy_from(dst + offset, &map, copied, bytes);
++					kunmap_local(dst);
++					copied += bytes;
++					to_copy -= bytes;
++					offset = 0;
++					target_page_nr++;
++				}
++				if (to_copy)
++					ret = -EOVERFLOW;
++				dma_buf_vunmap_unlocked(dma_buf, &map);
++			}
++			/* End access even when vmap/copy failed. Preserve first error. */
++			{
++				int end_ret = dma_buf_end_cpu_access(dma_buf, DMA_FROM_DEVICE);
+ 
+-			//dma_buf_kunmap(dma_buf, i, extres_page);
+-			if (target_page_nr >= buf_data->nr_pages)
+-				break;
++				if (!ret)
++					ret = end_ret;
++			}
+ 		}
+-		dma_buf_end_cpu_access(dma_buf,
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 6, 0) && !defined(CONFIG_CHROMEOS)
+-				0, dma_to_copy,
+-#endif
+-				DMA_FROM_DEVICE);
+ 		break;
+ 	}
+ #endif
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c
+index 56e4ebe..1e4e8a2 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c
+@@ -1279,7 +1279,7 @@ static int kbasep_tlstream_release(struct inode *inode, struct file *filp)
+ 
+ 	/* Stop autoflush timer before releasing access to streams. */
+ 	atomic_set(&autoflush_timer_active, 0);
+-	del_timer_sync(&autoflush_timer);
++	timer_delete_sync(&autoflush_timer);
+ 
+ 	atomic_set(&kbase_tlstream_enabled, 0);
+ 	return 0;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_vinstr.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_vinstr.c
+index 3e020e1..8aeb100 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_vinstr.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_vinstr.c
+@@ -460,8 +460,8 @@ int kbase_vinstr_init(
+ 
+ 	mutex_init(&vctx->lock);
+ 	INIT_LIST_HEAD(&vctx->clients);
+-	hrtimer_init(&vctx->dump_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-	vctx->dump_timer.function = kbasep_vinstr_dump_timer;
++	hrtimer_setup(&vctx->dump_timer, kbasep_vinstr_dump_timer,
++			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 	INIT_WORK(&vctx->dump_work, kbasep_vinstr_dump_worker);
+ 
+ 	*out_vctx = vctx;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c b/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
+index 3aab51a..882b1d2 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/thirdparty/mali_kbase_mmap.c
+@@ -152,99 +152,25 @@ static bool align_and_check(unsigned long *gap_end, unsigned long gap_start,
+ static unsigned long kbase_unmapped_area_topdown(struct vm_unmapped_area_info
+ 		*info, bool is_shader_code, bool is_same_4gb_page)
+ {
+-	struct mm_struct *mm = current->mm;
+-	struct vm_area_struct *vma;
+-	unsigned long length, low_limit, high_limit, gap_start, gap_end;
+-
+-	/* Adjust search length to account for worst case alignment overhead */
+-	length = info->length + info->align_mask;
+-	if (length < info->length)
+-		return -ENOMEM;
+-
+-	/*
+-	 * Adjust search limits by the desired length.
+-	 * See implementation comment at top of unmapped_area().
+-	 */
+-	gap_end = info->high_limit;
+-	if (gap_end < length)
+-		return -ENOMEM;
+-	high_limit = gap_end - length;
+-
+-	if (info->low_limit > high_limit)
+-		return -ENOMEM;
+-	low_limit = info->low_limit + length;
+-
+-	/* Check highest gap, which does not precede any rbtree node */
+-	gap_start = mm->highest_vm_end;
+-	if (gap_start <= high_limit) {
+-		if (align_and_check(&gap_end, gap_start, info,
+-				is_shader_code, is_same_4gb_page))
+-			return gap_end;
++	struct vm_unmapped_area_info search = *info;
++
++	search.flags = VM_UNMAPPED_AREA_TOPDOWN;
++	while (search.high_limit > search.low_limit &&
++	       search.length <= search.high_limit - search.low_limit) {
++		unsigned long addr = vm_unmapped_area(&search);
++		unsigned long end;
++
++		if (IS_ERR_VALUE(addr))
++			return addr;
++		end = addr + search.length;
++		if (align_and_check(&end, addr, &search, is_shader_code,
++				    is_same_4gb_page))
++			return end;
++		/* Page-by-page retry only at the rare forbidden boundary. */
++		if (addr < search.low_limit + PAGE_SIZE)
++			break;
++		search.high_limit = addr + search.length - PAGE_SIZE;
+ 	}
+-
+-	/* Check if rbtree root looks promising */
+-	if (RB_EMPTY_ROOT(&mm->mm_rb))
+-		return -ENOMEM;
+-	vma = rb_entry(mm->mm_rb.rb_node, struct vm_area_struct, vm_rb);
+-	if (vma->rb_subtree_gap < length)
+-		return -ENOMEM;
+-
+-	while (true) {
+-		/* Visit right subtree if it looks promising */
+-		gap_start = vma->vm_prev ? vma->vm_prev->vm_end : 0;
+-		if (gap_start <= high_limit && vma->vm_rb.rb_right) {
+-			struct vm_area_struct *right =
+-				rb_entry(vma->vm_rb.rb_right,
+-					 struct vm_area_struct, vm_rb);
+-			if (right->rb_subtree_gap >= length) {
+-				vma = right;
+-				continue;
+-			}
+-		}
+-
+-check_current:
+-		/* Check if current node has a suitable gap */
+-		gap_end = vma->vm_start;
+-		if (gap_end < low_limit)
+-			return -ENOMEM;
+-		if (gap_start <= high_limit && gap_end - gap_start >= length) {
+-			/* We found a suitable gap. Clip it with the original
+-			 * high_limit. */
+-			if (gap_end > info->high_limit)
+-				gap_end = info->high_limit;
+-
+-			if (align_and_check(&gap_end, gap_start, info,
+-					is_shader_code, is_same_4gb_page))
+-				return gap_end;
+-		}
+-
+-		/* Visit left subtree if it looks promising */
+-		if (vma->vm_rb.rb_left) {
+-			struct vm_area_struct *left =
+-				rb_entry(vma->vm_rb.rb_left,
+-					 struct vm_area_struct, vm_rb);
+-			if (left->rb_subtree_gap >= length) {
+-				vma = left;
+-				continue;
+-			}
+-		}
+-
+-		/* Go back up the rbtree to find next candidate node */
+-		while (true) {
+-			struct rb_node *prev = &vma->vm_rb;
+-
+-			if (!rb_parent(prev))
+-				return -ENOMEM;
+-			vma = rb_entry(rb_parent(prev),
+-				       struct vm_area_struct, vm_rb);
+-			if (prev == vma->vm_rb.rb_right) {
+-				gap_start = vma->vm_prev ?
+-					vma->vm_prev->vm_end : 0;
+-				goto check_current;
+-			}
+-		}
+-	}
+-
+ 	return -ENOMEM;
+ }
+ 
