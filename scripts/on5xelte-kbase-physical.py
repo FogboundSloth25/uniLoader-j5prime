@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 sha = lambda data: hashlib.sha256(data).hexdigest()
@@ -91,7 +92,10 @@ for node in /dev/mmcblk0 /dev/mmcblk0p*; do
 done
 # Bound the diagnostic session; no automatic retry or GPU stress loop.
 (sleep 600; /usr/sbin/validloader-reboot normal) &
-/usr/sbin/gpu-probe-usb &
+(/usr/sbin/gpu-probe-usb || {
+    echo GPU_PROBE_USB_FAILED
+    cat /run/validloader/init.log >/dev/tty0 2>/dev/null || :
+}) &
 while :; do wait || :; sleep 1; done
 '''
     inode = max(r['fields'][0] for r in records.values()) + 1
@@ -107,20 +111,22 @@ while :; do wait || :; sleep 1; done
 
     output = bytearray()
     for name, row in records.items():
-        output += item('init', init, stat.S_IFREG | 0o755) if name == 'init' else row['raw']
+        output += item(name, init, stat.S_IFREG | 0o755) if name in ('init', 'service-init') else row['raw']
     for name, (data, mode) in extra.items():
         output += item(name, data, mode)
     output += raw[trailer:]
     ramfs = gzip.compress(output, compresslevel=1, mtime=0)
     _, _, check = newc.records(ramfs)
-    assert all(check[n]['raw'] == row['raw'] for n, row in records.items() if n != 'init')
+    assert all(check[n]['raw'] == row['raw'] for n, row in records.items() if n not in ('init', 'service-init'))
     (a.out / 'initramfs').write_bytes(ramfs)
     for name in ['Image', 'on5xelte.dtb']:
         (a.out / name).write_bytes((a.kernel_dir / name).read_bytes())
+    subprocess.run(['fdtput', '-t', 's', str(a.out / 'on5xelte.dtb'), '/chosen', 'bootargs',
+                    'console=null rdinit=/init maxcpus=4 loglevel=7 clk_ignore_unused pd_ignore_unused panic=0'], check=True)
     report = {'kernel': proof, 'base_ramfs_sha256': sha(original),
               'probe': probe_proof, 'collector_sha256': sha(collector.read_bytes()),
               'components': {n: sha((a.out / n).read_bytes()) for n in ['Image', 'initramfs', 'on5xelte.dtb']},
-              'original_records_preserved_except_init': len(records) - 1,
+              'original_records_preserved_except_init': len(records) - sum(n in records for n in ('init', 'service-init')),
               'scope': 'RAM-only hardware diagnostic; no rootfs mount or raw storage write',
               'envelope': 'ABI monitor context first; one host-requested 64x64 pbuffer and one compute dispatch, 10 seconds maximum; initial temperature <60 C; kernel TMU cutoff 76 C; no clock/voltage changes',
               'phone_execution': 'NOT RUN'}

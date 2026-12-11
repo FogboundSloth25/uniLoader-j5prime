@@ -138,7 +138,11 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= length <= 256:
                 raise ValueError('Request too large')
             request = json.loads(self.rfile.read(length))
-            if self.path == '/v1/render' and request == {} and STATE['stage'] == 'abi-passed':
+            if self.path == '/v1/abi' and request == {} and STATE['stage'] == 'ready':
+                STATE['stage'] = 'abi-requested'
+                self.reply(200, {'accepted': True, 'test': 'module init and monitor-context properties'})
+                threading.Thread(target=abi_gate, daemon=True).start()
+            elif self.path == '/v1/render' and request == {} and STATE['stage'] == 'abi-passed':
                 STATE['stage'] = 'render-requested'
                 self.reply(200, {'accepted': True, 'test': '64x64 pbuffer plus one compute result'})
                 threading.Thread(target=render_gate, daemon=True).start()
@@ -146,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, {**status(), 'error': '', 'reboot_to_loader': True})
                 threading.Timer(1, lambda: subprocess.run(['/usr/sbin/validloader-reboot', 'normal'])).start()
             else:
-                raise ValueError('Only the fixed render test and return to loader are allowed')
+                raise ValueError('Only fixed ABI/render tests and return to loader are allowed')
         except (ValueError, OSError) as error:
             self.reply(409, {'error': str(error)})
 
@@ -158,7 +162,7 @@ def main():
     server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b'vldusb0\0')
     server.server_bind()
     server.server_activate()
-    threading.Thread(target=abi_gate, daemon=True).start()
+    STATE['stage'] = 'ready'
     server.serve_forever()
 
 
