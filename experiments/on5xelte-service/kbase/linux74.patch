@@ -126,7 +126,7 @@ index fe03883..9caf690 100644
  #define BASE_MAX_COHERENT_GROUPS 16
  
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
-index 58e7335..b5d988f 100644
+index 58e7335..14e60b1 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
 @@ -60,6 +60,8 @@
@@ -188,6 +188,22 @@ index 58e7335..b5d988f 100644
  	return 0;
  }
  
+@@ -1100,7 +1081,6 @@ static int kbase_open(struct inode *inode, struct file *filp)
+ 
+ 	init_waitqueue_head(&kctx->event_queue);
+ 	filp->private_data = kctx;
+-	filp->f_mode |= FMODE_UNSIGNED_OFFSET;
+ 	kctx->filp = filp;
+ 
+ 	if (kbdev->infinite_cache_active_default)
+@@ -2127,6 +2107,7 @@ static int kbase_check_flags(int flags)
+ }
+ 
+ static const struct file_operations kbase_fops = {
++	.fop_flags = FOP_UNSIGNED_OFFSET,
+ 	.owner = THIS_MODULE,
+ 	.open = kbase_open,
+ 	.release = kbase_release,
 @@ -3926,171 +3907,90 @@ static void registers_unmap(struct kbase_device *kbdev)
  	kbase_common_reg_unmap(kbdev);
  }
@@ -730,6 +746,48 @@ index 2a4d6fc..fd02d15 100644
  				     struct kbase_dma_fence_resv_info *info,
  				     bool exclusive);
  
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.c
+index 3272836..a64e27f 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.c
+@@ -60,16 +60,6 @@ kbase_fence_enable_signaling(struct dma_fence *fence)
+ 	return true;
+ }
+ 
+-static void
+-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0))
+-kbase_fence_fence_value_str(struct fence *fence, char *str, int size)
+-#else
+-kbase_fence_fence_value_str(struct dma_fence *fence, char *str, int size)
+-#endif
+-{
+-	snprintf(str, size, "%u", fence->seqno);
+-}
+-
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0))
+ const struct fence_ops kbase_fence_ops = {
+ 	.wait = fence_default_wait,
+@@ -80,7 +70,6 @@ const struct dma_fence_ops kbase_fence_ops = {
+ 	.get_driver_name = kbase_fence_get_driver_name,
+ 	.get_timeline_name = kbase_fence_get_timeline_name,
+ 	.enable_signaling = kbase_fence_enable_signaling,
+-	.fence_value_str = kbase_fence_fence_value_str
+ };
+ 
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0))
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.h
+index d7a65e0..5bd6f1e 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.h
+@@ -149,7 +149,7 @@ static inline int kbase_fence_out_signal(struct kbase_jd_atom *katom,
+ 		katom->dma_fence.fence->status = status;
+ #endif
+ 	}
+-	return dma_fence_signal(katom->dma_fence.fence);
++	return dma_fence_check_and_signal(katom->dma_fence.fence) ? 0 : -EALREADY;
+ }
+ 
+ /**
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_gpuprops.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_gpuprops.c
 index e95f6ac..540410e 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_gpuprops.c
@@ -1271,10 +1329,38 @@ index 371cf08..404b7c4 100644
  		break;
  	}
  #endif
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_sync_file.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_sync_file.c
+index bb94aee..cda1f1b 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_sync_file.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_sync_file.c
+@@ -307,7 +307,7 @@ static void kbase_sync_fence_info_get(struct dma_fence *fence,
+ 	scnprintf(info->name, sizeof(info->name), "%u#%u",
+ 		  fence->context, fence->seqno);
+ #else
+-	scnprintf(info->name, sizeof(info->name), "%llu#%u",
++	scnprintf(info->name, sizeof(info->name), "%llu#%llu",
+ 		  fence->context, fence->seqno);
+ #endif
+ }
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c
-index 56e4ebe..1e4e8a2 100644
+index 56e4ebe..8cf62de 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_tlstream.c
+@@ -663,10 +663,10 @@ static size_t kbasep_tlstream_write_string(
+ 	KBASE_DEBUG_ASSERT(max_write_size >= sizeof(string_len) + sizeof(char));
+ 	max_write_size -= sizeof(string_len);
+ 
+-	string_len = strlcpy(
+-			&buffer[pos + sizeof(string_len)],
+-			string,
+-			max_write_size);
++	/* Encode exactly the bounded bytes copied, including their terminator. */
++	string_len = strnlen(string, max_write_size - 1);
++	memcpy(&buffer[pos + sizeof(string_len)], string, string_len);
++	buffer[pos + sizeof(string_len) + string_len] = '\0';
+ 	string_len += sizeof(char);
+ 
+ 	/* Make sure that the source string fit into the buffer. */
 @@ -1279,7 +1279,7 @@ static int kbasep_tlstream_release(struct inode *inode, struct file *filp)
  
  	/* Stop autoflush timer before releasing access to streams. */
@@ -1299,6 +1385,36 @@ index 3e020e1..8aeb100 100644
  	INIT_WORK(&vctx->dump_work, kbasep_vinstr_dump_worker);
  
  	*out_vctx = vctx;
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_malisw.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_malisw.h
+index 3a4db10..00504ff 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_malisw.h
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_malisw.h
+@@ -28,6 +28,7 @@
+ #define _MALISW_H_
+ 
+ #include <linux/version.h>
++#include <linux/minmax.h>
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 14, 0)
+ #define U8_MAX          ((u8)~0U)
+ #define S8_MAX          ((s8)(U8_MAX>>1))
+@@ -52,7 +53,7 @@
+  * As a macro it may evaluate its arguments more than once.
+  * Refer to MAX macro for more details
+  */
+-#define MIN(x, y)	((x) < (y) ? (x) : (y))
++/* MIN is supplied by linux/minmax.h. */
+ 
+ /**
+  * MAX -  Return the greater of two values.
+@@ -64,7 +65,7 @@
+  * to retrieve the min and max of two values, consider using a conditional swap
+  * instead.
+  */
+-#define MAX(x, y)	((x) < (y) ? (y) : (x))
++/* MAX is supplied by linux/minmax.h. */
+ 
+ /**
+  * @hideinitializer
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_midg_regmap.h b/driver/product/kernel/drivers/gpu/arm/midgard/mali_midg_regmap.h
 index 58a3efd..b817bc8 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_midg_regmap.h
