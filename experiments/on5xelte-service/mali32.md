@@ -26,6 +26,20 @@ The installed `7e10d18` kernel config explicitly has `# CONFIG_COMPAT is not set
 The candidate Nura kernel now requires COMPAT and a native ARM32 boot check;
 this candidate has not been installed on the phone.
 
+[Actions run 48768325475](https://github.com/FogboundSloth25/uniLoader-j5prime/actions/runs/48768325475)
+at `92ff2ee640d5b867e60c34834fdcb87b61fcfb19` also built the actual Android/Bionic
+ARM32 virgl worker and libepoxy, and reran the mixed-architecture fixture
+successfully. This worker uses Bionic directly, so libhybris is not needed on
+this candidate path. Its no-GBM Android EGL configuration change is retained
+as an exact patch in the artifact. This is compilation evidence only; the
+worker has not run against the private stock Mali library.
+
+The private environment was extended with libnativewindow and its transitive
+dependencies from the same firmware: 34 stock files, zero missing DT_NEEDED
+entries. Open-source worker files are kept alongside, with ELF hashes checked
+against the Actions manifest. Native EGL is provided by private aliases to
+the stock Mali binary, never by replacing Nura's ARM64 EGL libraries.
+
 ## Architecture and acceptance
 
 An ARM64 process cannot load an ARM32 shared object. libhybris bridges Bionic
