@@ -1,6 +1,11 @@
 name: J5 Prime kbase Linux 7.4 object port
 on:
   workflow_dispatch:
+    inputs:
+      phone_kernel:
+        description: Build the matching full phone kernel and real modules after object checks
+        type: boolean
+        default: false
   push:
     branches: ["port/on5xelte-uniloader"]
     paths:
@@ -9,6 +14,7 @@ on:
       - ".github/workflows/on5xelte-kbase.yml"
 permissions:
   contents: read
+  actions: read
 jobs:
   objects:
     runs-on: ubuntu-24.04
@@ -25,6 +31,28 @@ jobs:
         if: always()
         with:
           name: on5xelte-kbase-objects-${{ github.sha }}
+          path: dist/kbase/
+          if-no-files-found: error
+          retention-days: 14
+  phone-kernel:
+    needs: objects
+    if: inputs.phone_kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install target kernel build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu make bison flex libssl-dev libelf-dev bc device-tree-compiler
+      - name: Build matching target Image and linked kbase module
+        run: python3 scripts/ci/on5xelte-kbase-build.py --phone-kernel
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: on5xelte-kbase-phone-kernel-${{ github.sha }}
           path: dist/kbase/
           if-no-files-found: error
           retention-days: 14
