@@ -38,7 +38,10 @@ def main():
     source = meta['head_sha']
     run(['git', 'fetch', '--depth=1', 'origin', source])
     run(['git', 'diff', '--exit-code', source, 'HEAD', '--',
-         'experiments/on5xelte-service/kbase', 'scripts/ci/on5xelte-kbase-build.py'])
+         'experiments/on5xelte-service/kbase/linux74.patch',
+         'experiments/on5xelte-service/kbase/mm-export.patch',
+         'experiments/on5xelte-service/kbase/config.fragment',
+         'scripts/ci/on5xelte-kbase-build.py'])
     artifacts = json.loads(subprocess.check_output(
         ['gh', 'api', f'repos/{repo}/actions/runs/{args.phone_run}/artifacts']))['artifacts']
     selected = [a for a in artifacts if a['name'] == 'on5xelte-kbase-phone-kernel-' + source and not a['expired']]
