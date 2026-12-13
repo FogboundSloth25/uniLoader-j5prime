@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -20,6 +21,36 @@ INPUTS = {
 
 def run(args, **kwargs):
     return subprocess.run(list(map(str, args)), check=True, **kwargs)
+
+
+def client_runtime(root, out):
+    """Package only the tested aarch64 encoder and its musl/Mesa dependencies."""
+    pending = ['probe', 'lib/ld-musl-aarch64.so.1', 'usr/lib/libEGL.so.1',
+               'usr/lib/libGLESv2.so.2', 'usr/lib/dri/swrast_dri.so']
+    files = {}
+    while pending:
+        name = pending.pop()
+        if name in files:
+            continue
+        path = root / name
+        if path.is_symlink():
+            link = os.readlink(path)
+            target = os.path.normpath(os.path.join('/', os.path.dirname(name), link)).lstrip('/')
+            files[name] = {'link': link}
+            pending.append(target)
+            continue
+        if not path.is_file() or not path.resolve().is_relative_to(root):
+            raise RuntimeError('Missing client runtime file ' + name)
+        files[name] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+        dynamic = subprocess.check_output(['readelf', '-d', path], text=True)
+        for dep in re.findall(r'\(NEEDED\).*?\[(.*?)\]', dynamic):
+            choices = ['lib/' + dep, 'usr/lib/' + dep]
+            pending.append(next(p for p in choices if os.path.lexists(root / p)))
+    archive = out / 'client64.tar.gz'
+    with tarfile.open(archive, 'w:gz', compresslevel=8) as stream:
+        for name in sorted(files):
+            stream.add(root / name, arcname=name, recursive=False)
+    return {'sha256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'files': files}
 
 
 def main():
@@ -100,6 +131,7 @@ def main():
                     'pointer_bits=64', 'GL_RENDERER=virgl', 'MALI32_PIXELS_PASS',
                     'MALI32_COMPUTE_PASS', 'MALI32_RENDER_PASS']):
                 raise RuntimeError('Mixed-architecture GLES31 correctness failed')
+            result['client_runtime'] = client_runtime(roots['aarch64'], out)
             result['result'] = 'PASS'
     finally:
         if worker is not None:
