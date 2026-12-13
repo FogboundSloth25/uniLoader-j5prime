@@ -1,5 +1,5 @@
 diff --git a/drivers/thermal/samsung/exynos_tmu.c b/drivers/thermal/samsung/exynos_tmu.c
-index 0f9e1cb..387f672 100644
+index 0f9e1cb..ced7aa4 100644
 --- a/drivers/thermal/samsung/exynos_tmu.c
 +++ b/drivers/thermal/samsung/exynos_tmu.c
 @@ -11,7 +11,12 @@
@@ -15,7 +15,7 @@ index 0f9e1cb..387f672 100644
  #include <linux/io.h>
  #include <linux/interrupt.h>
  #include <linux/module.h>
-@@ -116,6 +121,220 @@
+@@ -116,6 +121,229 @@
  #define EXYNOS7_EMUL_DATA_SHIFT			7
  #define EXYNOS7_EMUL_DATA_MASK			0x1ff
  
@@ -197,17 +197,26 @@ index 0f9e1cb..387f672 100644
 +	    !(value & EXYNOS7570_TMU_CORE_EN))
 +		return dev_err_probe(&pdev->dev, -EIO,
 +				     "TEM1455X mux/core readback failed\n");
-+	for (i = 0; i < 100; i++) {
++	/*
++	 * Samsung polls READY briefly after enable. It can stay low while
++	 * P0 reports a valid conversion. Qualify the sample independently.
++	 */
++	for (i = 0; i < 10; i++) {
 +		status = readl(tmu->base + EXYNOS7570_TMU_STATUS);
-+		if ((status & (EXYNOS7570_TMU_READY | EXYNOS7570_TMU_VALID)) ==
-+		    (EXYNOS7570_TMU_READY | EXYNOS7570_TMU_VALID))
++		if (status & EXYNOS7570_TMU_READY)
++			break;
++		udelay(5);
++	}
++	for (i = 0; i < 100; i++) {
++		ret = exynos7570_read_temp(tmu, &temp);
++		if (ret != -ENODATA && ret != -EAGAIN)
 +			break;
 +		udelay(10);
 +	}
 +	if (i == 100)
 +		return dev_err_probe(&pdev->dev, -ETIMEDOUT,
-+				     "TEM1455X did not become ready/valid\n");
-+	ret = exynos7570_read_temp(tmu, &temp);
++				     "TEM1455X no stable valid sample (status=%#x)\n",
++				     readl(tmu->base + EXYNOS7570_TMU_STATUS));
 +	if (ret)
 +		return dev_err_probe(&pdev->dev, ret, "initial temperature unavailable\n");
 +
@@ -236,7 +245,7 @@ index 0f9e1cb..387f672 100644
  #define EXYNOS_FIRST_POINT_TRIM			25
  #define EXYNOS_SECOND_POINT_TRIM		85
  
-@@ -806,6 +1025,7 @@ static void exynos4210_tmu_clear_irqs(struct exynos_tmu_data *data)
+@@ -806,6 +1034,7 @@ static void exynos4210_tmu_clear_irqs(struct exynos_tmu_data *data)
  }
  
  static const struct of_device_id exynos_tmu_match[] = {
@@ -244,7 +253,7 @@ index 0f9e1cb..387f672 100644
  	{
  		.compatible = "samsung,exynos3250-tmu",
  		.data = (const void *)SOC_ARCH_EXYNOS3250,
-@@ -1005,6 +1225,8 @@ static const struct thermal_zone_device_ops exynos_sensor_ops = {
+@@ -1005,6 +1234,8 @@ static const struct thermal_zone_device_ops exynos_sensor_ops = {
  static int exynos_tmu_probe(struct platform_device *pdev)
  {
  	struct device *dev = &pdev->dev;
@@ -253,7 +262,7 @@ index 0f9e1cb..387f672 100644
  	struct exynos_tmu_data *data;
  	int ret;
  
-@@ -1120,7 +1342,12 @@ err_clk_sec:
+@@ -1120,7 +1351,12 @@ err_clk_sec:
  
  static void exynos_tmu_remove(struct platform_device *pdev)
  {
@@ -267,7 +276,7 @@ index 0f9e1cb..387f672 100644
  
  	exynos_tmu_control(pdev, false);
  
-@@ -1133,6 +1360,11 @@ static void exynos_tmu_remove(struct platform_device *pdev)
+@@ -1133,6 +1369,11 @@ static void exynos_tmu_remove(struct platform_device *pdev)
  #ifdef CONFIG_PM_SLEEP
  static int exynos_tmu_suspend(struct device *dev)
  {
@@ -279,7 +288,7 @@ index 0f9e1cb..387f672 100644
  	exynos_tmu_control(to_platform_device(dev), false);
  
  	return 0;
-@@ -1141,6 +1373,11 @@ static int exynos_tmu_suspend(struct device *dev)
+@@ -1141,6 +1382,11 @@ static int exynos_tmu_suspend(struct device *dev)
  static int exynos_tmu_resume(struct device *dev)
  {
  	struct platform_device *pdev = to_platform_device(dev);

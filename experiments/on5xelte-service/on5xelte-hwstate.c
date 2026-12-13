@@ -71,7 +71,7 @@ static ssize_t thermal_observation_show(struct kobject *kobj,
 
 	control = readl(tmu + 0x20);
 	status = readl(tmu + 0x28);
-	if (!(control & BIT(0)) || (status & (BIT(0) | BIT(12))) != (BIT(0) | BIT(12)))
+	if (!(control & BIT(0)) || !(status & BIT(12)))
 		return sysfs_emit(buf, "{\"available\":false,\"control\":%u,"
 			"\"status\":%u,\"reason\":\"firmware sensor disabled or invalid\"}\n",
 			control, status);
@@ -92,7 +92,7 @@ static ssize_t thermal_observation_show(struct kobject *kobj,
 		temp = ((int)code - trim25) * 60000 / (trim85 - trim25) + 25000;
 	else
 		temp = ((int)code - trim25 + 25) * 1000;
-	if (readl(tmu + 0x20) != control || readl(tmu + 0x28) != status)
+	if (!(readl(tmu + 0x20) & BIT(0)) || !(readl(tmu + 0x28) & BIT(12)))
 		return -EAGAIN;
 	if (temp < -40000 || temp > 150000)
 		return -ERANGE;
