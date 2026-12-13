@@ -122,7 +122,7 @@ new file mode 100644
 index 0000000..a6096a4
 --- /dev/null
 +++ b/drivers/clk/samsung/clk-exynos7570-g3d.c
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,238 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* S5E7570 pwrcal register layout, OEM 7f38891; fixed inherited rate only. */
 +#include <linux/bitfield.h>
@@ -282,10 +282,6 @@ index 0000000..a6096a4
 +	};
 +	struct device *dev = &pdev->dev;
 +	struct exynos7570_g3d_clock *g;
-+	static const char * const mif_parent_names[] = {
-+		"mout_mif_shared0_pll", "mout_mif_shared1_pll",
-+		"mout_mif_shared2_pll",
-+	};
 +	struct resource *mif_res;
 +	unsigned int parent_sel;
 +	int enabled;
@@ -313,7 +309,7 @@ index 0000000..a6096a4
 +	parent_sel = FIELD_GET(GENMASK(13, 12), readl(g->mif + 0x228));
 +	if (parent_sel > 2)
 +		return dev_err_probe(dev, -EINVAL, "Reserved inherited G3D parent\n");
-+	g->parent_vote = devm_clk_get(dev, mif_parent_names[parent_sel]);
++	g->parent_vote = devm_clk_get(dev, parents[parent_sel + 1].fw_name);
 +	if (IS_ERR(g->parent_vote))
 +		return dev_err_probe(dev, PTR_ERR(g->parent_vote),
 +				     "Selected MIF PLL parent unavailable\n");
