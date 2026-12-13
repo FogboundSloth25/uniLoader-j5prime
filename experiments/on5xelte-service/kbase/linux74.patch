@@ -11,6 +11,19 @@ index 7c10016..e4fe482 100644
  	select GPU_TRACEPOINTS if ANDROID
  	default n
  	help
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_instr_backend.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_instr_backend.c
+index 79c04d9..0058def 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_instr_backend.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_instr_backend.c
+@@ -396,7 +396,7 @@ int kbase_instr_backend_init(struct kbase_device *kbdev)
+ 	kbdev->hwcnt.backend.triggered = 0;
+ 
+ 	kbdev->hwcnt.backend.cache_clean_wq =
+-			alloc_workqueue("Mali cache cleaning workqueue", 0, 1);
++			alloc_workqueue("Mali cache cleaning workqueue", WQ_PERCPU, 1);
+ 	if (NULL == kbdev->hwcnt.backend.cache_clean_wq)
+ 		ret = -EINVAL;
+ 
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c
 index dd0279a..4fec2f1 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_irq_linux.c
@@ -29,10 +42,18 @@ index dd0279a..4fec2f1 100644
  			/* trigger interrupt */
  			kbase_reg_write(kbdev, mask_offset, 0x1);
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c
-index acd4a5a..d14a293 100644
+index acd4a5a..37e4e5b 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_jm_hw.c
-@@ -844,10 +844,8 @@ int kbase_job_slot_init(struct kbase_device *kbdev)
+@@ -837,17 +837,15 @@ u32 kbase_backend_get_current_flush_id(struct kbase_device *kbdev)
+ int kbase_job_slot_init(struct kbase_device *kbdev)
+ {
+ 	kbdev->hwaccess.backend.reset_workq = alloc_workqueue(
+-						"Mali reset workqueue", 0, 1);
++						"Mali reset workqueue", WQ_PERCPU, 1);
+ 	if (NULL == kbdev->hwaccess.backend.reset_workq)
+ 		return -EINVAL;
+ 
  	INIT_WORK(&kbdev->hwaccess.backend.reset_work,
  						kbasep_reset_timeout_worker);
  
@@ -62,7 +83,7 @@ index 7307be4..c6d5ce1 100644
  	backend->timer_running = false;
  
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c
-index 887adfe..04a6435 100644
+index 887adfe..c379390 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/backend/gpu/mali_kbase_pm_driver.c
 @@ -1060,8 +1060,8 @@ int kbase_pm_state_machine_init(struct kbase_device *kbdev)
@@ -76,6 +97,15 @@ index 887adfe..04a6435 100644
  	stt->configured_interval = HR_TIMER_DELAY_NSEC(DEFAULT_PM_GPU_POWEROFF_TICK_NS);
  	stt->configured_ticks = DEFAULT_PM_POWEROFF_TICK_SHADER;
  
+@@ -1633,7 +1633,7 @@ static int kbase_pm_do_reset(struct kbase_device *kbdev)
+ 
+ 	KBASE_TLSTREAM_JD_GPU_SOFT_RESET(kbdev);
+ 
+-	if (callbacks->soft_reset_callback) {
++	if (callbacks && callbacks->soft_reset_callback) {
+ 		ret = callbacks->soft_reset_callback(kbdev);
+ 		if (ret)
+ 			return ret;
 @@ -1649,8 +1649,8 @@ static int kbase_pm_do_reset(struct kbase_device *kbdev)
  	rtdata.timed_out = 0;
  
@@ -510,6 +540,19 @@ index 58e7335..14e60b1 100644
  #endif
  MODULE_VERSION(MALI_RELEASE_NAME " (UK version " \
  		__stringify(BASE_UK_VERSION_MAJOR) "." \
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_job_fault.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_job_fault.c
+index 88bb0d3..c180d7d 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_job_fault.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_job_fault.c
+@@ -467,7 +467,7 @@ int kbase_debug_job_fault_dev_init(struct kbase_device *kbdev)
+ 	spin_lock_init(&kbdev->job_fault_event_lock);
+ 
+ 	kbdev->job_fault_resume_workq = alloc_workqueue(
+-			"kbase_job_fault_resume_work_queue", WQ_MEM_RECLAIM, 1);
++			"kbase_job_fault_resume_work_queue", WQ_PERCPU | WQ_MEM_RECLAIM, 1);
+ 	if (!kbdev->job_fault_resume_workq)
+ 		return -ENOMEM;
+ 
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_mem_view.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_mem_view.c
 index 8f46117..bc0071b 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_debug_mem_view.c
@@ -554,10 +597,27 @@ index 1836485..ba4035a 100644
  
  	struct list_head waiting_soft_jobs;
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c
-index 7d79e96..3dceec1 100644
+index 7d79e96..8d2134d 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c
 +++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_device.c
-@@ -100,9 +100,8 @@ static int kbase_device_as_init(struct kbase_device *kbdev, int i)
+@@ -82,7 +82,7 @@ static int kbase_device_as_init(struct kbase_device *kbdev, int i)
+ 	kbdev->as[i].bf_data.addr = 0ULL;
+ 	kbdev->as[i].pf_data.addr = 0ULL;
+ 
+-	kbdev->as[i].pf_wq = alloc_workqueue(name, 0, 1);
++	kbdev->as[i].pf_wq = alloc_workqueue(name, WQ_PERCPU, 1);
+ 	if (!kbdev->as[i].pf_wq)
+ 		return -EINVAL;
+ 
+@@ -93,16 +93,15 @@ static int kbase_device_as_init(struct kbase_device *kbdev, int i)
+ 		struct hrtimer *poke_timer = &kbdev->as[i].poke_timer;
+ 		struct work_struct *poke_work = &kbdev->as[i].poke_work;
+ 
+-		kbdev->as[i].poke_wq = alloc_workqueue(poke_name, 0, 1);
++		kbdev->as[i].poke_wq = alloc_workqueue(poke_name, WQ_PERCPU, 1);
+ 		if (!kbdev->as[i].poke_wq) {
+ 			destroy_workqueue(kbdev->as[i].pf_wq);
+ 			return -EINVAL;
  		}
  		INIT_WORK(poke_work, kbasep_as_do_poke);
  
@@ -746,6 +806,19 @@ index 2a4d6fc..fd02d15 100644
  				     struct kbase_dma_fence_resv_info *info,
  				     bool exclusive);
  
+diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_event.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_event.c
+index 3c9cef3..8f85c38 100644
+--- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_event.c
++++ b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_event.c
+@@ -223,7 +223,7 @@ int kbase_event_init(struct kbase_context *kctx)
+ 	atomic_set(&kctx->event_count, 0);
+ 	kctx->event_coalesce_count = 0;
+ 	atomic_set(&kctx->event_closed, false);
+-	kctx->event_workq = alloc_workqueue("kbase_event", WQ_MEM_RECLAIM, 1);
++	kctx->event_workq = alloc_workqueue("kbase_event", WQ_PERCPU | WQ_MEM_RECLAIM, 1);
+ 
+ 	if (NULL == kctx->event_workq)
+ 		return -EINVAL;
 diff --git a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.c b/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.c
 index 3272836..a64e27f 100644
 --- a/driver/product/kernel/drivers/gpu/arm/midgard/mali_kbase_fence.c
